@@ -12,6 +12,7 @@ Assistant. It's the same TECHO5 that runs on the [Echo Shows](https://github.com
 | **ThinkSmart View**, no unlock | CD-18781Y | [install-thinksmart.md](docs/install-thinksmart.md) | Working on several units. Updates come from Home Assistant. |
 | **Smart Clock, 1st gen** (`sparrow`) | CD-24501F | [install-sparrow.md](docs/install-sparrow.md) | Working on two units. You unlock it first, and the installer builds the image on your computer. |
 | **Smart Display 7** (`ivy`) | CD-17302F | [install-ivy.md](docs/install-ivy.md) | Installed on one unit, with the factory firmware. Nobody has tried the installer on the retail firmware yet. [What works so far](tools/linux/ivy/README.md). |
+| **Smart Display 8** (`amber`) | SD-8501F | [install-amber.md](docs/install-amber.md) | Working on one unit. The installer starts from Lenovo's software, and you build the image. |
 
 Each guide has every step in order, from the stock device to Home Assistant, and the way back to Android.
 
