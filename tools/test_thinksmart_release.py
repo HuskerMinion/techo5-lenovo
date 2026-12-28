@@ -5,8 +5,8 @@
 
 Stand-ins for git (on PATH) and for deploy-rootfs.sh, mkstore.sh, mkimage.sh and kernel/pack.py
 (via test-only environment overrides) record what release-images.sh asks for and produce small
-placeholder files. The expected asset names and release.ps1 parameter names are parsed directly
-from tools/release.ps1 and tools/install-thinksmart.py.
+placeholder files. The expected asset names come from tools/release-lenovo.py
+and tools/install-thinksmart.py.
 """
 import gzip
 import hashlib
@@ -27,7 +27,6 @@ SCRIPT = os.path.join(REPO, 'tools', 'linux', 'thinksmart', 'release-images.sh')
 # The techo5 release TECHO5_VERSION names, found with the real git, before the tests put theirs on PATH.
 TREE = subprocess.run(['bash', os.path.join(HERE, 'techo5-tree.sh')], check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
 os.environ['TECHO5_TREE'] = TREE
-RELEASE_PS1 = os.path.join(TREE, 'tools', 'release.ps1')
 INSTALL_TS = os.path.join(HERE, 'install-thinksmart.py')
 
 sys.path.insert(0, HERE)
@@ -35,36 +34,14 @@ sys.dont_write_bytecode = True
 _spec = importlib.util.spec_from_file_location('install_thinksmart', INSTALL_TS)
 install_ts = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(install_ts)
+_spec = importlib.util.spec_from_file_location('release_lenovo', os.path.join(HERE, 'release-lenovo.py'))
+release = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(release)
 
 
-def parse_release_ps1(version, kver, lk2nd_tag):
-    """Parse the six ThinkSmart asset names and parameter names directly from tools/release.ps1."""
-    with open(RELEASE_PS1, 'r', encoding='utf-8') as f:
-        text = f.read()
-
-    params = re.findall(r'\[string\]\$(ThinkSmart\w+)\s*=', text)
-    if len(params) != 6:
-        raise AssertionError('expected 6 ThinkSmart parameters in release.ps1, found %r' % (params,))
-
-    patterns = {
-        'rootfs': r'\$thinkSmartRootfsNamed\s*=\s*Join-Path\s+\$bin\s+"([^"]+)"',
-        'boot': r'\$named\s*=\s*Join-Path\s+\$bin\s+"(techo5-boot-thinksmart-[^"]+)"',
-        'ksrc': r'\$thinkSmartSourceName\s*=\s*"([^"]+)"',
-        'system': r'\$named\s*=\s*Join-Path\s+\$bin\s+"(techo5-system-thinksmart-[^"]+)"',
-        'lk2nd': r'\$named\s*=\s*Join-Path\s+\$bin\s+"(techo5-lk2nd-thinksmart-[^"]+)"',
-        'lsrc': r'\$thinkSmartLk2ndSourceName\s*=\s*"([^"]+)"',
-    }
-    names = {}
-    for key, pat in patterns.items():
-        m = re.search(pat, text)
-        if not m:
-            raise AssertionError('could not parse %s asset name from release.ps1' % key)
-        tmpl = m.group(1)
-        names[key] = (tmpl
-                      .replace('$Version', version)
-                      .replace('$kver', kver)
-                      .replace('$lk2ndTag', lk2nd_tag))
-    return params, names
+def published_names(version, kver, lk2nd_tag):
+    """The names tools/release-lenovo.py publishes the six files as."""
+    return release.asset_names(version, kver, lk2nd_tag)
 
 
 def parse_installer_names(version):
@@ -281,6 +258,14 @@ class ReleaseImages(unittest.TestCase):
                 env[k] = v
         return env
 
+    def version_file(self, args):
+        """A TECHO5_VERSION that names the version the script is run with."""
+        i = args.index('--version') + 1 if '--version' in args else len(args)
+        path = os.path.join(self.d, 'TECHO5_VERSION')
+        with open(path, 'w') as f:
+            f.write('%s 0000\n' % (args[i] if i < len(args) else self.VERSION))
+        return path
+
     def run_script(self, args=None, env_extra=None):
         if args is None:
             args = [
@@ -291,7 +276,7 @@ class ReleaseImages(unittest.TestCase):
             ]
         return subprocess.run(
             ['bash', SCRIPT] + list(args),
-            env=self.base_env(**(env_extra or {})),
+            env=self.base_env(**dict(dict(TECHO5_THINKSMART_VERSION_FILE=self.version_file(args)), **(env_extra or {}))),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -303,17 +288,17 @@ class ReleaseImages(unittest.TestCase):
         with open(self.log, 'r', encoding='utf-8') as f:
             return [json.loads(line) for line in f if line.strip()]
 
-    def test_builds_all_assets_matching_release_ps1_and_installer(self):
+    def test_builds_all_assets_matching_the_release_and_the_installer(self):
         r = self.run_script()
         self.assertEqual(r.returncode, 0, r.stderr)
 
-        params, want = parse_release_ps1(self.VERSION, self.KVER, self.LK2ND_TAG)
+        want = published_names(self.VERSION, self.KVER, self.LK2ND_TAG)
         inst = parse_installer_names(self.VERSION)
         self.assertEqual(want['system'], inst['system'])
         self.assertEqual(want['lk2nd'], inst['lk2nd'])
 
         # Exactly the 6 assets + SHA256SUMS in --out, and kernel.config beside the boot image for
-        # release.ps1's source check (not an asset).
+        # release-lenovo.py's source check (not an asset).
         expected_files = set(want.values()) | {'SHA256SUMS', 'kernel.config'}
         self.assertEqual(set(os.listdir(self.out)), expected_files)
 
@@ -386,19 +371,7 @@ class ReleaseImages(unittest.TestCase):
         self.assertTrue(mi[mi.index('-w') + 1].startswith(self.out + os.sep + '.thinksmart-work.'))
         self.assertTrue(mi[mi.index('-o') + 1].startswith(self.out + os.sep + '.thinksmart-work.'))
 
-        # Stdout prints every release.ps1 parameter parsed from release.ps1 with its matching filename.
-        param_to_key = {
-            'ThinkSmartRootfs': 'rootfs',
-            'ThinkSmartBoot': 'boot',
-            'ThinkSmartKernelSource': 'ksrc',
-            'ThinkSmartSystem': 'system',
-            'ThinkSmartLk2nd': 'lk2nd',
-            'ThinkSmartLk2ndSource': 'lsrc',
-        }
-        self.assertEqual(set(params), set(param_to_key))
-        for param in params:
-            expected_path = os.path.join(self.out, want[param_to_key[param]])
-            self.assertIn('-%s "%s"' % (param, expected_path), r.stdout)
+        self.assertIn('tools/release-lenovo.py --version %s --images "%s"' % (self.VERSION, self.out), r.stdout)
 
         # Temp dir cleaned up and nothing written to fake HOME.
         self.assertEqual(os.listdir(self.fake_tmp), [])
@@ -408,11 +381,17 @@ class ReleaseImages(unittest.TestCase):
         ver = 'v1.6.72-rc.1'
         r = self.run_script(['--version', ver, '--kernel-dir', self.kdir, '--lk2nd-dir', self.ldir, '--out', self.out])
         self.assertEqual(r.returncode, 0, r.stderr)
-        _, want = parse_release_ps1(ver, self.KVER, self.LK2ND_TAG)
+        want = published_names(ver, self.KVER, self.LK2ND_TAG)
         inst = parse_installer_names(ver)
         self.assertEqual(want['system'], inst['system'])
         self.assertEqual(want['lk2nd'], inst['lk2nd'])
         self.assertEqual(set(os.listdir(self.out)), set(want.values()) | {'SHA256SUMS', 'kernel.config'})
+
+    def test_refuses_another_version_than_techo5s(self):
+        r = self.run_script(env_extra={'TECHO5_THINKSMART_VERSION_FILE': os.path.join(REPO, 'TECHO5_VERSION')})
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('this repository builds with techo5 v', r.stderr)
+        self.assertEqual(self.calls(), [])
 
     def test_argument_errors(self):
         cases = [
@@ -464,7 +443,7 @@ class ReleaseImages(unittest.TestCase):
         self.assertEqual(self.calls(), [])
 
     def test_refuses_dirty_tree(self):
-        r = self.run_script(env_extra={'FAKE_GIT_DIRTY': ' M tools/release.ps1'})
+        r = self.run_script(env_extra={'FAKE_GIT_DIRTY': ' M tools/release-lenovo.py'})
         self.assertNotEqual(r.returncode, 0)
         self.assertIn('dirty', r.stderr)
         self.assertEqual(self.calls(), [])

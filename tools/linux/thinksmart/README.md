@@ -9,7 +9,7 @@ the 2nd gen Show 8 and the Skylight.
 Status: tried on two units, one with each of the panels Lenovo fitted; `tools/install-thinksmart.py`
 installs it from stock Android over EDL ([docs/install-thinksmart.md](../../../docs/install-thinksmart.md)).
 Release images are built with `release-images.sh` ("Building the release images" below) and published
-through `tools/release.ps1`.
+with `tools/release-lenovo.py`.
 
 ## What works
 
@@ -75,8 +75,9 @@ and 4.5 dB quieter to stay safe.
 ```
 tools/linux/thinksmart/kernel/build.sh
 K=~/techo5-thinksmart-kbuild/out
-DEVICE_OVERLAY=tools/linux/thinksmart/overlay KERNEL_IMAGE=$K/boot-thinksmart.img \
-	tools/linux/deploy-rootfs.sh --out rootfs.tar.gz
+T=$(bash tools/techo5-tree.sh)
+DEVICE_OVERLAY=$PWD/tools/linux/thinksmart/overlay KERNEL_IMAGE=$K/boot-thinksmart.img \
+	TECHO5_INPUTS=$PWD/inputs $T/tools/linux/deploy-rootfs.sh --out $PWD/rootfs.tar.gz
 tools/linux/thinksmart/mkstore.sh -r rootfs.tar.gz -k none -S 2048 -o store.img
 tools/linux/thinksmart/mkimage.sh -K $K -s store.img -o system.img
 tools/linux/thinksmart/lk2nd/build.sh
@@ -123,16 +124,10 @@ release build in a fresh checkout of the tag: a build (this one or a Show build)
 with `PREBUILT_DAEMON`, `DEVICE_OVERLAY=tools/linux/thinksmart/overlay` and `KERNEL_IMAGE`), the
 2048 MiB store (`mkstore.sh -k none -S 2048`, no SSH keys and no unit firmware) and the gzipped
 system image (`mkimage.sh`), writes all six release assets and `SHA256SUMS` into `--out`, and
-prints the parameters to paste into `tools/release.ps1`:
-
-```
-  -ThinkSmartRootfs "build/thinksmart-vX.Y.Z/techo5-rootfs-thinksmart-vX.Y.Z.tar.gz" `
-  -ThinkSmartBoot "build/thinksmart-vX.Y.Z/techo5-boot-thinksmart-vX.Y.Z.img" `
-  -ThinkSmartKernelSource "build/thinksmart-vX.Y.Z/linux-<kver>-techo5-thinksmart-vX.Y.Z-source.tar.xz" `
-  -ThinkSmartSystem "build/thinksmart-vX.Y.Z/techo5-system-thinksmart-vX.Y.Z.img.gz" `
-  -ThinkSmartLk2nd "build/thinksmart-vX.Y.Z/techo5-lk2nd-thinksmart-vX.Y.Z.img" `
-  -ThinkSmartLk2ndSource "build/thinksmart-vX.Y.Z/lk2nd-<tag>-techo5-thinksmart-vX.Y.Z-source.tar.gz"
-```
+prints the command that comes next: `tools/release-lenovo.py`, which checks all six, signs the manifest and,
+with `--publish`, publishes the release. The version is always that of the techo5 release this repository builds
+with (`TECHO5_VERSION`). techo5's own release comes after this one, since the list it signs points
+ThinkSmart Views to the root filesystem published here.
 
 ## Putting it on a unit
 
@@ -161,7 +156,7 @@ and was tried on the unit both ways round.
 
 Each slot carries its own kernel (`usr/share/techo5/kernel/boot-thinksmart.img`, which `slotctl`
 links to `slots/<x>/boot/boot.img`), and a slot always starts with it, as on athena with the boot
-layer (`tools/linux/README.md`, "The boot layer"). The A/B record is `bootctl`'s, kept in a file on
+layer (techo5's `tools/linux/README.md`, "The boot layer"). The A/B record is `bootctl`'s, kept in a file on
 `system1` (`techo5-ab`), since this board has no misc partition; `slotctl` and `boot.sh` keep it as
 they do on athena. lk2nd reads none of it: it starts the one entry of `extlinux.conf` on `system1`,
 or, in recovery mode, the Android boot image in `recovery`, once. So the boot layer's work is done by
@@ -208,7 +203,7 @@ The firmware is outside the slots: it is made from the unit's partitions at ever
 - `firmware-licenses/`: the licenses of the firmware the image ships.
 - `thinksmart-firmware`: makes the firmware from the unit's own partitions at every boot.
 - `mkstore.sh`, `mkimage.sh`: the store and the image for `system`.
-- `release-images.sh`: builds and names all six release assets and `SHA256SUMS` for `tools/release.ps1`.
+- `release-images.sh`: builds and names all six release assets and `SHA256SUMS` for `tools/release-lenovo.py`.
 - `lk2nd/build.sh`: the lk2nd the installer writes into `boot` (signed, no QCDT).
 - `repartition.sh`: run on a unit set up by hand, makes `techo5-data`.
 - `rescue-profile.sh`: the rescue environment's login text.

@@ -13,7 +13,7 @@ and Kconfig; every line each of patches/*.patch adds, in the file it adds it to;
 techo5-thinksmart.config the configuration the boot image's kernel carries (CONFIG_IKCONFIG), and the
 one given with --config (build.sh's kernel.config) when there is one.
 
-Prints "kver <version>" last, for release.ps1.
+Prints "kver <version>" last, for release-lenovo.py.
 """
 import glob
 import os

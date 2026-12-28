@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 #
-# release-images.sh — build every Lenovo ThinkSmart View release asset tools/release.ps1 takes,
+# release-images.sh — build every Lenovo ThinkSmart View release asset tools/release-lenovo.py takes,
 # from a clean checkout of the release tag, with the CI-attested daemon:
 #
 #   PREBUILT_DAEMON=<path/to/echod-arm> tools/linux/thinksmart/release-images.sh \
 #       --version vX.Y.Z --kernel-dir <kernel/build.sh OUT> --lk2nd-dir <lk2nd/build.sh out> \
 #       --bin-src <the release's prebuilt helpers> --out <dir>
 #
-# Output in --out (the names tools/release.ps1 publishes and tools/install-thinksmart.py downloads):
+# Output in --out (the names tools/release-lenovo.py publishes and tools/install-thinksmart.py downloads):
 #   techo5-rootfs-thinksmart-<v>.tar.gz
 #   techo5-boot-thinksmart-<v>.img
 #   linux-<kver>-techo5-thinksmart-<v>-source.tar.xz
@@ -115,10 +115,14 @@ done
 [ -n "$BIN_SRC" ] || { usage; die "--bin-src is required: the release's prebuilt helpers (BIN_SRC)"; }
 [ -d "$BIN_SRC" ] || die "--bin-src not found: $BIN_SRC"
 
-# Match tools/release.ps1's ValidatePattern('^v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$').
+# As tools/release-lenovo.py has it.
 if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
 	die "invalid --version '$VERSION': expected vX.Y.Z (or vX.Y.Z-suffix)"
 fi
+
+# The numbers are the same in both repositories: the images hold that techo5 release.
+read -r TECHO5_RELEASE _ < "${TECHO5_THINKSMART_VERSION_FILE:-$ROOT/TECHO5_VERSION}"
+[ "$VERSION" = "$TECHO5_RELEASE" ] || die "--version $VERSION, but this repository builds with techo5 $TECHO5_RELEASE (TECHO5_VERSION)"
 
 [ -d "$KERNEL_DIR" ] || die "--kernel-dir not found: $KERNEL_DIR"
 [ -d "$LK2ND_DIR" ] || die "--lk2nd-dir not found: $LK2ND_DIR"
@@ -188,7 +192,7 @@ LK2ND_TAG=${BASH_REMATCH[1]}
 say "checking $BOOT_IMG"
 "$PYTHON" "$PACK_PY" check "$BOOT_IMG" || die "$BOOT_IMG failed kernel/pack.py check"
 
-# Names published by tools/release.ps1 and downloaded by tools/install-thinksmart.py.
+# Names published by tools/release-lenovo.py and downloaded by tools/install-thinksmart.py.
 ROOTFS_NAME="techo5-rootfs-thinksmart-$VERSION.tar.gz"
 BOOT_NAME="techo5-boot-thinksmart-$VERSION.img"
 KSRC_NAME="linux-$KVER-techo5-thinksmart-$VERSION-source.tar.xz"
@@ -258,8 +262,8 @@ OUT_ABS=$(cd "$OUT_DIR" && pwd)
 say "writing release assets to $OUT_DIR"
 cp -- "$WORK/rootfs.tar.gz" "$OUT_ABS/$ROOTFS_NAME"
 cp -- "$BOOT_IMG" "$OUT_ABS/$BOOT_NAME"
-# Beside the boot image, so release.ps1's check-source.py also ties the source to build.sh's own
-# configuration (it looks for kernel.config next to -ThinkSmartBoot). Not a release asset.
+# Beside the boot image, so release-lenovo.py's check-source.py also ties the source to build.sh's own
+# configuration (it looks for kernel.config there). Not a release asset.
 cp -- "$KERNEL_DIR/kernel.config" "$OUT_ABS/kernel.config"
 cp -- "$KSRC" "$OUT_ABS/$KSRC_NAME"
 cp -- "$WORK/$SYSTEM_NAME" "$OUT_ABS/$SYSTEM_NAME"
@@ -279,11 +283,4 @@ cp -- "$LSRC" "$OUT_ABS/$LSRC_NAME"
 
 cat -- "$OUT_ABS/SHA256SUMS"
 
-OUT_SHOW=${OUT_DIR%/}
-printf '\nPaste into tools/release.ps1:\n'
-printf '  -ThinkSmartRootfs "%s/%s" `\n' "$OUT_SHOW" "$ROOTFS_NAME"
-printf '  -ThinkSmartBoot "%s/%s" `\n' "$OUT_SHOW" "$BOOT_NAME"
-printf '  -ThinkSmartKernelSource "%s/%s" `\n' "$OUT_SHOW" "$KSRC_NAME"
-printf '  -ThinkSmartSystem "%s/%s" `\n' "$OUT_SHOW" "$SYSTEM_NAME"
-printf '  -ThinkSmartLk2nd "%s/%s" `\n' "$OUT_SHOW" "$LK2ND_NAME"
-printf '  -ThinkSmartLk2ndSource "%s/%s"\n' "$OUT_SHOW" "$LSRC_NAME"
+printf '\nNow check, sign and publish them with tools/release-lenovo.py --version %s --images "%s"\n' "$VERSION" "$OUT_DIR"
