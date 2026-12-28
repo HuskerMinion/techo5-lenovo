@@ -1,6 +1,5 @@
 # Every push to main and every pull request: the installers' and the image tools' own tests, from a clean
-# checkout. They are the ones techo5 ran for these devices, and one more: tools/techo5lib.py is still the
-# file of the techo5 release TECHO5_VERSION names.
+# checkout. tools/techo5lib.py must also still be the file of the techo5 release TECHO5_VERSION names.
 name: check
 
 on:
@@ -26,11 +25,18 @@ jobs:
           python3 tools/test_install_thinksmart.py
           python3 tools/test_thinksmart_release.py
 
-      - name: Lenovo Smart Clock store tools tests
-        run: python3 tools/test_sparrow.py
+      - name: Lenovo Smart Clock store tools and installer tests
+        run: |
+          python3 tools/test_sparrow.py
+          python3 tools/test_install_sparrow.py
 
       - name: Lenovo Smart Display 7 store tools tests
         run: python3 tools/test_ivy.py
 
       - name: tools/techo5lib.py is techo5's
         run: python3 tools/test_techo5lib_copy.py
+
+      - name: Build inputs and release script tests
+        run: |
+          python3 tools/test_fetch_inputs.py
+          python3 tools/test_release_lenovo.py
