@@ -94,6 +94,7 @@ class Rootfs(Case):
                 ('usr/local/bin/techo5', b'other', 'another usr/local/bin/techo5'),
                 ('usr/local/bin/techo5-ffmpeg64', elf64(machine=40), 'static aarch64'),
                 ('usr/local/bin/techo5-ffmpeg64', elf64(segment=3), 'static aarch64'),
+                ('usr/local/bin/techo5-ffmpeg64', elf64()[:80], 'static aarch64'),
                 ('usr/local/bin/techo5-ffmpeg64', elf64()[:-10], 'without H.265'),
                 ('usr/local/bin/techo5-gpu', b'x', 'does not')):
             with self.subTest(name, why=why):

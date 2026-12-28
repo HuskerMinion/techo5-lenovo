@@ -17,7 +17,8 @@ set -euo pipefail
 umask 022
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-LINUX=$(bash "$HERE/../../techo5-tree.sh")/tools/linux  # what the Echos share
+TECHO5_TREE=$(bash "$HERE/../../techo5-tree.sh"); export TECHO5_TREE  # what the Echos share
+LINUX=$TECHO5_TREE/tools/linux
 INPUTS=$(cd "$HERE/../../.." && pwd)/inputs
 BTMODS=$(cd "$HERE/../../.." && pwd)/build/ivy-bt-modules
 INNER=

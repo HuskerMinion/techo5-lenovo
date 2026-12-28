@@ -139,7 +139,8 @@ def static_arm64(data):
         return False
     phoff, = struct.unpack_from('<Q', data, 32)
     phsize, phnum = struct.unpack_from('<HH', data, 54)
-    return all(struct.unpack_from('<I', data, phoff + i * phsize)[0] != 3 for i in range(phnum))
+    return phoff + phnum * phsize <= len(data) and all(
+        struct.unpack_from('<I', data, phoff + i * phsize)[0] != 3 for i in range(phnum))
 
 
 def check_rootfs(path, version, boot, daemon):
@@ -211,22 +212,22 @@ def check_system(path, version, boot, installer):
     """The image for a new unit: laid out as the installer wants it, and holding this version and this kernel."""
     want = {('%s  boot-thinksmart.img\n' % sha256_file(boot)).encode(): False,
             ('techo5 rootfs %s built ' % version).encode(): False}
-    head, tail, size = b'', b'', 0
-    first = installer.SYSTEM2[0] * 512 + 2048  # up to the store's superblock
+    tail, size = b'', 0
+    at = installer.SYSTEM2[0] * 512 + 1024  # the store's superblock
+    mbr, store = bytearray(), bytearray()
     with gzip.open(path, 'rb') as f:
         while True:
             chunk = f.read(4 << 20)
             if not chunk:
                 break
+            mbr += chunk[:512 - len(mbr)]
+            store += chunk[max(at + len(store) - size, 0):max(at + 1024 - size, 0)]
             size += len(chunk)
-            if len(head) < first:
-                head += chunk[:first - len(head)]
             for w in want:
                 want[w] = want[w] or w in tail + chunk
             tail = (tail + chunk)[-256:]
-    parts = [struct.unpack_from('<4xB3xII', head, 446 + 16 * i)[1:] for i in range(2)] if len(head) == first else []
-    store = head[-1024:]
-    if size != installer.SYSTEM_SECTORS * 512 or head[510:512] != b'\x55\xaa' or \
+    parts = [struct.unpack_from('<4xB3xII', mbr, 446 + 16 * i)[1:] for i in range(2)] if len(mbr) == 512 else []
+    if size != installer.SYSTEM_SECTORS * 512 or mbr[510:512] != b'\x55\xaa' or \
             parts != [installer.SYSTEM1, installer.SYSTEM2] or store[56:58] != b'\x53\xef' or \
             store[120:136].rstrip(b'\0') != installer.STORE_LABEL:
         fail('%s is not a ThinkSmart View system image (mkimage.sh)' % path)

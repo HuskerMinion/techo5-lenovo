@@ -38,8 +38,8 @@ MKIMAGE=${TECHO5_THINKSMART_MKIMAGE:-$HERE/mkimage.sh}
 PACK_PY=${TECHO5_THINKSMART_PACK_PY:-$HERE/kernel/pack.py}
 BIN_DIR=${TECHO5_THINKSMART_BIN_DIR:-$TECHO5_TREE/bin}
 PYTHON=${PYTHON:-python3}
-# Alpine's minirootfs, packages and models (tools/fetch-inputs.py): deploy-rootfs.sh reads TECHO5_INPUTS
-# itself, and mkstore.sh is given the same, since a release checkout has no inputs/ of its own.
+# Alpine's minirootfs, packages and models (tools/fetch-inputs.py), given to both deploy-rootfs.sh, which
+# would look in the techo5 checkout otherwise, and mkstore.sh.
 INPUTS=${TECHO5_INPUTS:-$ROOT/inputs}
 
 usage() {
@@ -235,6 +235,7 @@ PREBUILT_DAEMON="$PREBUILT" \
 DEVICE_OVERLAY="$ROOT/tools/linux/thinksmart/overlay" \
 KERNEL_IMAGE="$BOOT_IMG" \
 TECHO5_BUILD_DIR="$WORK/rootfs-build" \
+TECHO5_INPUTS="$INPUTS" \
 TZ_NAME=UTC \
 BUILD_TAGS= \
 EXTRA_PACKAGES= \
