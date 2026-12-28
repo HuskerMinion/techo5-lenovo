@@ -123,7 +123,7 @@ set -euo pipefail
 python3 - "$FAKE_LOG" "$@" <<'PY'
 import json, os, sys
 keys = ('HOST', 'PREBUILT_DAEMON', 'DEVICE_OVERLAY', 'KERNEL_IMAGE', 'TECHO5_BUILD_DIR',
-        'TZ_NAME', 'BUILD_TAGS', 'EXTRA_PACKAGES', 'VENDOR_TGZ')
+        'TZ_NAME', 'BUILD_TAGS', 'EXTRA_PACKAGES', 'VENDOR_TGZ', 'TECHO5_INPUTS')
 rec = {'tool': 'deploy-rootfs.sh', 'args': sys.argv[2:], 'env': {k: os.environ.get(k) for k in keys}}
 with open(sys.argv[1], 'a') as f:
     f.write(json.dumps(rec) + '\n')
@@ -237,6 +237,7 @@ class ReleaseImages(unittest.TestCase):
 
     def base_env(self, **extra):
         env = dict(os.environ)
+        env.pop('TECHO5_INPUTS', None)
         env.update({
             'PATH': self.fake_bin + os.pathsep + env.get('PATH', ''),
             'HOME': self.fake_home,
@@ -342,6 +343,10 @@ class ReleaseImages(unittest.TestCase):
         self.assertEqual(deploy_call['env']['DEVICE_OVERLAY'],
                          os.path.join(REPO, 'tools', 'linux', 'thinksmart', 'overlay'))
         self.assertEqual(deploy_call['env']['KERNEL_IMAGE'], os.path.join(self.kdir, 'boot-thinksmart.img'))
+        # Both look in this repository's inputs/, not in the techo5 checkout's.
+        inputs = os.path.join(REPO, 'inputs')
+        self.assertEqual(deploy_call['env']['TECHO5_INPUTS'], inputs)
+        self.assertEqual(mkstore_call['args'][mkstore_call['args'].index('-i') + 1], inputs)
         self.assertEqual(deploy_call['env']['TZ_NAME'], 'UTC')
         self.assertEqual(deploy_call['env']['VENDOR_TGZ'], '')
         self.assertEqual(deploy_call['env']['EXTRA_PACKAGES'], '')
