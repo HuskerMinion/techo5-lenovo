@@ -17,6 +17,7 @@ set -euo pipefail
 umask 022
 
 HERE=$(cd "$(dirname "$0")" && pwd)
+LINUX=$(bash "$HERE/../../techo5-tree.sh")/tools/linux  # what the Echos share
 INPUTS=$(cd "$HERE/../../.." && pwd)/inputs
 BTMODS=$(cd "$HERE/../../.." && pwd)/build/ivy-bt-modules
 INNER=
@@ -59,14 +60,14 @@ say "apk add busybox-extras"
 rm -f "$R/etc/resolv.conf"
 [ -e "$W/resolv.conf" ] || [ -L "$W/resolv.conf" ] && mv "$W/resolv.conf" "$R/etc/resolv.conf"
 # This tree's own scripts over the release's, each with the mode the release gave it.
-(cd "$HERE/../rootfs" && find etc/techo5 usr/local/sbin -type f) | while read -r f; do
+(cd "$LINUX/rootfs" && find etc/techo5 usr/local/sbin -type f) | while read -r f; do
 	[ -e "$R/$f" ] || install -D -m 755 /dev/null "$R/$f"
-	sed 's/\r$//' "$HERE/../rootfs/$f" > "$R/$f"
+	sed 's/\r$//' "$LINUX/rootfs/$f" > "$R/$f"
 done
-for f in slotctl bootctl; do sed 's/\r$//' "$HERE/../$f" > "$R/usr/local/sbin/$f"; done
+for f in slotctl bootctl; do sed 's/\r$//' "$LINUX/$f" > "$R/usr/local/sbin/$f"; done
 cp -r "$HERE/overlay/." "$R/"
 find "$HERE/overlay" -type f | sed "s|^$HERE/overlay/||" | while read -r f; do sed -i 's/\r$//' "$R/$f"; done
-install -m 644 "$HERE/../techo5-lib.sh" "$R/lib/techo5-lib.sh"
+install -m 644 "$LINUX/techo5-lib.sh" "$R/lib/techo5-lib.sh"
 sed -i 's/\r$//' "$R/lib/techo5-lib.sh"
 # The display's board support (layout/screen/speaker/mic/buttons for ivy) is not in any published release
 # yet, so the release's Show daemon cannot detect this unit. Replace it with the locally built ivy-aware

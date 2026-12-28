@@ -1,0 +1,6 @@
+/.techo5/
+/bin/
+/build/
+/inputs/
+/out/
+__pycache__/

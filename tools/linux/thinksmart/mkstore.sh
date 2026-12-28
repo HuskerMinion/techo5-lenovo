@@ -47,7 +47,8 @@ set -euo pipefail
 umask 022
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-LINUX=$(cd "$HERE/.." && pwd)
+TECHO5_TREE=$(bash "$HERE/../../techo5-tree.sh"); export TECHO5_TREE  # what the Echos share
+LINUX=$TECHO5_TREE/tools/linux
 INPUTS=$(cd "$HERE/../../.." && pwd)/inputs
 ROOTFS=; KEYS=; OUT=; WORK=$HOME/techo5-thinksmart-store; FBPROBE=; STATE=good; LABEL=techo5-store; FIRMWARE=; UUID=; SIZE=; WIFI=
 APK=${APK:-$HOME/apk/apk.static}

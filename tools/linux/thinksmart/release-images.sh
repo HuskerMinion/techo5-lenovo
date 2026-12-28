@@ -28,13 +28,15 @@ umask 022
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../../.." && pwd)
+# The techo5 release this builds with (TECHO5_VERSION): deploy-rootfs.sh and the base root filesystem.
+TECHO5_TREE=$(bash "$ROOT/tools/techo5-tree.sh"); export TECHO5_TREE
 
 # Overrides for offline tests (tools/test_thinksmart_release.py).
-DEPLOY_ROOTFS=${TECHO5_THINKSMART_DEPLOY_ROOTFS:-$ROOT/tools/linux/deploy-rootfs.sh}
+DEPLOY_ROOTFS=${TECHO5_THINKSMART_DEPLOY_ROOTFS:-$TECHO5_TREE/tools/linux/deploy-rootfs.sh}
 MKSTORE=${TECHO5_THINKSMART_MKSTORE:-$HERE/mkstore.sh}
 MKIMAGE=${TECHO5_THINKSMART_MKIMAGE:-$HERE/mkimage.sh}
 PACK_PY=${TECHO5_THINKSMART_PACK_PY:-$HERE/kernel/pack.py}
-BIN_DIR=${TECHO5_THINKSMART_BIN_DIR:-$ROOT/bin}
+BIN_DIR=${TECHO5_THINKSMART_BIN_DIR:-$TECHO5_TREE/bin}
 PYTHON=${PYTHON:-python3}
 # Alpine's minirootfs, packages and models (tools/fetch-inputs.py): deploy-rootfs.sh reads TECHO5_INPUTS
 # itself, and mkstore.sh is given the same, since a release checkout has no inputs/ of its own.
