@@ -1,0 +1,8 @@
+# Shell scripts, and everything that lands on a device, stay LF whatever the checkout platform does.
+* text=auto
+*.sh text eol=lf
+*.py text eol=lf
+*.patch text eol=lf
+*.txt text eol=lf
+TECHO5_VERSION text eol=lf
+tools/linux/** text eol=lf

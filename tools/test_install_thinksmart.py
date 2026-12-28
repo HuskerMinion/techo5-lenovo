@@ -793,7 +793,7 @@ class Install(unittest.TestCase):
                 pass
 
             def name(self):
-                return 'HuskerMinion/techo5 latest (v1.6.57)'
+                return 'HuskerMinion/techo5-lenovo latest (v1.6.57)'
 
             def signed(self, name):
                 return None

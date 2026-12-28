@@ -19,7 +19,7 @@ The first start formats `techo5-data`.
 
 ## How updates work
 
-Every release since v1.6.72 carries this board's root filesystem (`arm-thinksmart` in the signed manifest).
+The signed list in each TECHO5 release names this board's root filesystem (`arm-thinksmart`) and where to get it.
 An update goes into the other slot on trial, and it's kept once the daemon has run for five minutes with a
 network.
 
@@ -49,17 +49,20 @@ bench image built with `mkstore.sh -k <authorized_keys>`.
 
 You don't need this to install. It takes Linux or WSL on x86_64, with:
 
-- what [building.md](building.md) asks for to build a root filesystem;
+- what [building.md](https://github.com/HuskerMinion/techo5/blob/main/docs/building.md) asks for to build a root filesystem;
 - the kernel's compilers ([tools/linux/thinksmart/kernel](../tools/linux/thinksmart/kernel/README.md#building));
 - an `arm-none-eabi` GCC for lk2nd (Debian and Ubuntu: `gcc-arm-none-eabi`).
 
-`deploy-rootfs.sh` also needs the helper programs it names in `bin/` first. Then:
+`deploy-rootfs.sh` is [techo5](https://github.com/HuskerMinion/techo5)'s. `tools/techo5-tree.sh` downloads the right
+techo5 release and prints its folder. The helper programs `deploy-rootfs.sh` names go into `bin/` in that folder first,
+and `python3 tools/fetch-inputs.py --device show` gets the rest. Then:
 
 ```
 tools/linux/thinksmart/kernel/build.sh
 K=~/techo5-thinksmart-kbuild/out
-DEVICE_OVERLAY=tools/linux/thinksmart/overlay KERNEL_IMAGE=$K/boot-thinksmart.img \
-	tools/linux/deploy-rootfs.sh --out rootfs.tar.gz
+T=$(bash tools/techo5-tree.sh)
+DEVICE_OVERLAY=$PWD/tools/linux/thinksmart/overlay KERNEL_IMAGE=$K/boot-thinksmart.img \
+	TECHO5_INPUTS=$PWD/inputs $T/tools/linux/deploy-rootfs.sh --out $PWD/rootfs.tar.gz
 tools/linux/thinksmart/mkstore.sh -r rootfs.tar.gz -k none -S 2048 -o store.img
 tools/linux/thinksmart/mkimage.sh -K $K -s store.img -o system.img
 tools/linux/thinksmart/lk2nd/build.sh

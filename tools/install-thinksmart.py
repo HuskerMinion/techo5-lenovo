@@ -79,7 +79,7 @@ from techo5lib import (CONSOLE_TECHO5, LET_ADD_HELP, LET_ADD_MARKER, Release, as
                        fail, let_add_done, list_consoles, need, new_api_key, note, repo_root, run_main, step, tool,
                        valid_api_key, wifi_conf, write_private)
 
-REPO = 'HuskerMinion/techo5'
+REPO = 'HuskerMinion/techo5-lenovo'
 # bkerler's edl at the commit docs/install-thinksmart.md was done with.
 EDL_COMMIT = '1cda1a616748d608667b2d13b73a28d3197ceb45'
 BOARD_NAME = 'Lenovo ThinkSmart View (CD-18781Y)'

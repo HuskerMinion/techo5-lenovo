@@ -71,7 +71,7 @@ It is not all in this repository. What it needs besides:
 | Bluetooth code | CIP `v4.4.302-cip116` from kernel.org, by commit |
 | compiler | Ubuntu's `gcc-aarch64-linux-gnu` 15.2.0-16ubuntu1; another gives other bytes, and was not tried |
 
-The modules load behind a marker (`t5_bt_guard` in `../techo5-lib.sh`): `/data/techo5-linux/bluetooth-loading`
+The modules load behind a marker (`t5_bt_guard` in techo5's `tools/linux/techo5-lib.sh`): `/data/techo5-linux/bluetooth-loading`
 is written right before the first one and removed once the daemon has run five minutes, or by a restart on
 purpose. A start that finds an earlier start's marker, after a crash or a power cut in those minutes, goes
 without Bluetooth, and the start after it tries again.

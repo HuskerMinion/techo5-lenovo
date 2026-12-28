@@ -77,7 +77,7 @@ from techo5lib import (LET_ADD_HELP, LET_ADD_MARKER, Release, ask_name, ask_wifi
                        valid_api_key, wifi_conf, write_private)
 from sparrow_ext4 import Ext4, Ext4Error  # noqa: E402
 
-REPO = 'HuskerMinion/techo5'
+REPO = 'HuskerMinion/techo5'  # the Show's root filesystem, which the clock's is made from
 # Where the clock's unlocks are (bootloader and verified boot): neither is in TECHO5.
 XDA = ('https://xdaforums.com/t/lenovo-smart-clock-bootloader-avb-unlock-firmware-region-changer-kernel-source.'
        '4130295/')

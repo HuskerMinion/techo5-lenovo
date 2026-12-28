@@ -1,0 +1,36 @@
+# Every push to main and every pull request: the installers' and the image tools' own tests, from a clean
+# checkout. They are the ones techo5 ran for these devices, and one more: tools/techo5lib.py is still the
+# file of the techo5 release TECHO5_VERSION names.
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: ThinkSmart View boot layer tests (lk2nd-ab, under busybox in Docker)
+        run: python3 tools/test_lk2nd_ab.py
+
+      - name: ThinkSmart View firmware and installer tests
+        run: |
+          python3 tools/test_thinksmart_firmware.py
+          python3 tools/test_install_thinksmart.py
+          python3 tools/test_thinksmart_release.py
+
+      - name: Lenovo Smart Clock store tools tests
+        run: python3 tools/test_sparrow.py
+
+      - name: Lenovo Smart Display 7 store tools tests
+        run: python3 tools/test_ivy.py
+
+      - name: tools/techo5lib.py is techo5's
+        run: python3 tools/test_techo5lib_copy.py

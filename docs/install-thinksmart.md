@@ -31,8 +31,8 @@ no portrait layout.
 Get the repository. Run every command on this page from inside it.
 
 ```
-git clone https://github.com/HuskerMinion/techo5
-cd techo5
+git clone https://github.com/HuskerMinion/techo5-lenovo
+cd techo5-lenovo
 ```
 
 The installer talks to the unit with [edl](https://github.com/bkerler/edl) by bkerler. Put the version I used
@@ -114,7 +114,7 @@ trial, and the unit goes back to the old one if the new one doesn't come up. Mor
 | `--ssh-key ~/.ssh/id_ed25519.pub` | Turns SSH on with your public key. |
 | `--for-someone-else` | No name, Wi-Fi or key. The unit starts its own setup, for the new owner. Can't be used with `--name`, `--wifi`, `--key-file` or `--ssh-key`. |
 | `--let-home-assistant-add` | Name, Wi-Fi and SSH key as usual, but no Home Assistant key. For 30 minutes after its first start on the network, Home Assistant can add it and sets the key. SSH starts once it's added. Can't be used with `--key-file` or `--for-someone-else`. |
-| `--release <tag>` | Installs another release. Releases since v1.6.72 have this board's images. |
+| `--release <tag>` | Installs another release of this repository. |
 | `--system`, `--lk2nd` | [Images you built](thinksmart-details.md#building-your-own-image). |
 
 Run it again on a unit it installed before and it installs again. TECHO5's data is erased, the partition
@@ -140,7 +140,7 @@ long line leaves out `pylzma`, which needs a C++ compiler. pip complains that it
 ```powershell
 mkdir $HOME\techo5-work
 cd $HOME\techo5-work
-git clone https://github.com/HuskerMinion/techo5
+git clone https://github.com/HuskerMinion/techo5-lenovo
 python -m venv edl-venv
 .\edl-venv\Scripts\python.exe -m pip install --no-deps git+https://github.com/bkerler/edl@1cda1a616748d608667b2d13b73a28d3197ceb45
 .\edl-venv\Scripts\python.exe -m pip install "colorama>=0.4.6" docopt "pyusb>=1.3.1" "pyserial>=3.5" "lxml>=6.0.2" "pycryptodome>=3.23.0" "Exscript>=2.6.32" "paramiko>=4.0.0,<5" "requests>=2.34.2" passlib
@@ -160,7 +160,7 @@ Give the unit a driver. You do this once:
 Then do the dry run, and the install after it. If the unit has left EDL, do step 2 again first.
 
 ```powershell
-cd $HOME\techo5-work\techo5
+cd $HOME\techo5-work\techo5-lenovo
 ..\edl-venv\Scripts\python.exe tools\install-thinksmart.py --dry-run --name Office --edl ..\edl-src\edl.py
 ..\edl-venv\Scripts\python.exe tools\install-thinksmart.py --name Office --edl ..\edl-src\edl.py
 ```

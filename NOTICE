@@ -1,0 +1,91 @@
+TECHO5 Lenovo builds on the work of other open-source projects.
+
+TECHO5, https://github.com/HuskerMinion/techo5 (MIT)
+  The daemon, the base root filesystem, the slot design and the build tools. Every image from this repository
+  is built with one techo5 release, the one TECHO5_VERSION names. That release's NOTICE covers what the image
+  takes from it: the daemon and what it is built with, the wake word models, FFmpeg, Shairport Sync, nqptp,
+  librespot, Tailscale and the Alpine Linux packages. The source archives of FFmpeg, Shairport Sync, nqptp and
+  librespot, with the patches, licenses and build scripts, are attached to each release here too, as
+  techo5-third-party-sources-<version>.tar.gz.
+
+echod
+  Derived from EchoLocal, https://github.com/ygelfand/echolocal
+  Copyright (c) 2026 Yuri Gelfand — MIT License
+  techo5's echod/ began as EchoLocal's daemon, vendored whole (commit 80228c1, "vendor the EchoLocal daemon as
+  echod/ and port it to cronos"), and has grown a great deal since. Most of EchoLocal's original
+  code is still in it: the wake word engine, the ALSA client and
+  the service framework, each since added to; the voice satellite, media player, wake
+  word selection and component registry, grown from EchoLocal's own; and many other files.
+  EchoLocal's license applies to that code:
+
+  MIT License
+
+  Copyright (c) 2026 Yuri Gelfand
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+Bluetooth modules for the Lenovo Smart Clock, tools/linux/sparrow/bt-modules
+  compat-4.4.95.h is taken word for word from the CIP 4.4 kernel, and vmacache-seqnum-64bit.patch changes
+  Linux: both GPL-2.0. stock-symvers.txt lists the symbols of the clock's own kernel. No release ships the
+  modules: tools/linux/sparrow/build-bt-modules.sh builds them on your computer.
+
+Bluetooth modules for the Lenovo Smart Display 7, tools/linux/ivy/build-bt-modules.sh
+  Built with the Smart Clock's compat-4.4.95.h (above) from the CIP 4.4 kernel's Bluetooth code and Lenovo's
+  published kernel source for the display: all GPL-2.0. Neither source is in this repository, and no release
+  ships the modules: the script builds them on your computer. An image with them in it goes to nobody without
+  their source.
+
+Linux kernel for the Lenovo ThinkSmart View, tools/linux/thinksmart/kernel
+  Built from msm8953-mainline (https://github.com/msm8953-mainline/linux, tag v7.1.3-r0), GPL-2.0;
+  build.sh writes the prepared source tree with its configuration (techo5-thinksmart.config) as
+  linux-7.1.3-techo5-thinksmart-source.tar.xz, the complete source of boot-thinksmart.img, which a
+  root filesystem built with it carries as usr/share/techo5/kernel/boot-thinksmart.img. Each release
+  publishes that source beside the image.
+  The TAS5782M amplifier driver in src/ (tas5782m*) is rickx's
+  (https://github.com/rickx/ubuntu-thinksmart), as changed in
+  https://github.com/m0s4ik/thinksmart-view-debian (commit 02821bc), GPL-2.0, with its debug build
+  layer removed here (src/LICENSE.tas5782m). The S5KC505A sensor driver, src/s5kc505a.c, is Jetha
+  Chan's (https://github.com/jethac/lenovo-thinksmart-view) with flip controls from that project,
+  GPL-2.0. patches/0001-0003 (q6asm-dai, by Vladyslav Tymoshchuk) and patches/0004 (the venus HFI
+  parser) come from the same project, GPL-2.0. patches/0005, the front camera in the board device
+  tree, is TECHO5's own, GPL-2.0-only OR BSD-3-Clause like the file it changes; patches/0006, the
+  video decoder's interrupt, is TECHO5's own, GPL-2.0-only like the file it changes.
+
+Firmware in the Lenovo ThinkSmart View's image, tools/linux/thinksmart/mkstore.sh
+  The store image carries, from Alpine's packages, two pieces of firmware anyone may pass on, each with
+  its license text beside it in the image (tools/linux/thinksmart/firmware-licenses):
+  - the Adreno GPU's microcode, lib/firmware/qcom/a530_pm4.fw, a530_pfp.fw and a530v3_gpmu.fw2, from
+    linux-firmware (https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git),
+    Copyright Qualcomm Technologies, Inc., redistributable under Qualcomm's license as linux-firmware's
+    WHENCE says: lib/firmware/qcom/LICENSE.qcom and lib/firmware/qcom/NOTICE.qcom;
+  - the Wi-Fi regulatory database, lib/firmware/regulatory.db and regulatory.db.p7s, from wireless-regdb
+    (https://git.kernel.org/pub/scm/linux/kernel/git/wens/wireless-regdb.git), ISC License, Copyright
+    (c) 2008 Luis R. Rodriguez, Johannes Berg and Michael Green: lib/firmware/LICENSE.wireless-regdb.
+  No other firmware ships: the unit's own is made from its partitions at boot.
+
+lk2nd for the Lenovo ThinkSmart View, tools/linux/thinksmart/lk2nd
+  lk2nd (https://github.com/msm8916-mainline/lk2nd, tag 23.1, commit e9c8b21), built unchanged by
+  build.sh with its own options SIGN_BOOTIMG=1 and LK2ND_QCDTBS="" as its notes for this board say;
+  little kernel's MIT License and lk2nd's BSD-3-Clause, as its source files say, and GPL-2.0-only
+  for this board's device tree and the panel drivers that go into the image. The signature is
+  made with the AOSP test key in lk2nd's own tree (lk2nd/certs), which the board's stock bootloader
+  accepts; it vouches for nothing. A release that publishes the image
+  (techo5-lk2nd-thinksmart-<version>.img) publishes the source it was built from beside it, for the
+  GPL: lk2nd-<tag>-techo5-thinksmart-<version>-source.tar.gz, the tree at that tag as build.sh
+  archives it.

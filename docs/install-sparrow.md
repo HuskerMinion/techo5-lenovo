@@ -39,8 +39,8 @@ The installer can check the boot loader, and stops if it's locked. It can't chec
 Get the repository. Run every command on this page from inside it.
 
 ```
-git clone https://github.com/HuskerMinion/techo5
-cd techo5
+git clone https://github.com/HuskerMinion/techo5-lenovo
+cd techo5-lenovo
 ```
 
 The installer talks to the clock with [mtkclient](https://github.com/bkerler/mtkclient) by bkerler. Put the
@@ -77,7 +77,7 @@ python3 tools/install-sparrow.py --build-only
 ```
 
 It prints where the image is, a file called `techo5-system-sparrow-<version>.img`. Copy it
-into your Windows `techo5` folder, then add `--system <that file>` to both install commands in step 3. On Linux you skip this, and the installer builds
+into your Windows `techo5-lenovo` folder, then add `--system <that file>` to both install commands in step 3. On Linux you skip this, and the installer builds
 the image as it goes.
 
 Want to build Bluetooth too? Read [Bluetooth](#bluetooth) before you build.
@@ -177,7 +177,7 @@ clock installed by an older copy of the installer lacks a driver too, and needs
 [installing again](#installing-again).
 
 If a phone pairs and drops after a second, turn off **Bluetooth Secure Connections**, forget the clock on the
-phone and pair again. [Setup](setup.md) has more. A Galaxy Z Flip7 did that once here and stayed connected
+phone and pair again. [Setup](https://github.com/HuskerMinion/techo5/blob/main/docs/setup.md) has more. A Galaxy Z Flip7 did that once here and stayed connected
 with it off.
 
 ## Other ways to install
