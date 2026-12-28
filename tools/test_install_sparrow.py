@@ -695,6 +695,7 @@ class UserNamespace(unittest.TestCase):
         self.assertIn('util-linux', str(caught.exception))
 
 
+@unittest.skipUnless(MKE2FS, 'needs mke2fs')
 class Ext4Reader(unittest.TestCase):
     def test_files_read_back_from_each_kind_of_image(self):
         files = {'/a/b/c.ko': os.urandom(2500 * KiB), '/small': b'hi', '/mid': os.urandom(70 * KiB)}
