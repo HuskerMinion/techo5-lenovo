@@ -24,7 +24,10 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 SCRIPT = os.path.join(REPO, 'tools', 'linux', 'thinksmart', 'release-images.sh')
-RELEASE_PS1 = os.path.join(HERE, 'release.ps1')
+# The techo5 release TECHO5_VERSION names, found with the real git, before the tests put theirs on PATH.
+TREE = subprocess.run(['bash', os.path.join(HERE, 'techo5-tree.sh')], check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
+os.environ['TECHO5_TREE'] = TREE
+RELEASE_PS1 = os.path.join(TREE, 'tools', 'release.ps1')
 INSTALL_TS = os.path.join(HERE, 'install-thinksmart.py')
 
 sys.path.insert(0, HERE)

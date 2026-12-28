@@ -22,8 +22,10 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LINUX = os.path.join(HERE, 'linux')
-TS = os.path.join(LINUX, 'thinksmart')
+# What the Echos share (bootctl, slotctl) comes from the techo5 release TECHO5_VERSION names.
+TREE = subprocess.run(['bash', os.path.join(HERE, 'techo5-tree.sh')], check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
+LINUX = os.path.join(TREE, 'tools', 'linux')
+TS = os.path.join(HERE, 'linux', 'thinksmart')
 sys.path.insert(0, os.path.join(TS, 'kernel'))
 sys.dont_write_bytecode = True  # no __pycache__ beside pack.py
 import pack  # noqa: E402
