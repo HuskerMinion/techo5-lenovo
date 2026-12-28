@@ -51,8 +51,7 @@ first time you build. To build with your own techo5 checkout, set `TECHO5_TREE` 
 
 - The ThinkSmart View was ported by [@tfitts](https://github.com/tfitts). It builds on work by rickx, m0s4ik,
   Jetha Chan and the msm8953-mainline and lk2nd projects.
-- The Smart Clock was ported by [@SwayneManor](https://github.com/SwayneManor).
-- The Smart Display 7 was ported by [@jegoforth](https://github.com/jegoforth).
+- The Smart Clock and the Smart Display 7 were ported by [@SwayneManor](https://github.com/SwayneManor).
 - `echod` began as [EchoLocal](https://github.com/ygelfand/echolocal)'s daemon, by Yuri Gelfand (MIT).
 
 [NOTICE](NOTICE) has the full list.
