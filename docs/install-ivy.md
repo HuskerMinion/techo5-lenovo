@@ -30,7 +30,7 @@ and your data. The installer makes a backup first, and stops if anything isn't a
 - The display and its power adapter.
 - A USB cable from the display's USB port to the computer.
 - A Windows, Linux or Mac computer with Python 3 and git, and 5 GB free for the backup.
-- Linux or WSL (x86_64) with Go to build TECHO5 for the display. No release knows this display yet.
+- Linux or WSL (x86_64) to build TECHO5 for the display.
 - `fastboot`, only to look at the unlock or for a display that doesn't start. It's in Google's [SDK Platform
   Tools](https://developer.android.com/tools/releases/platform-tools): unzip them into the `techo5-lenovo` folder.
 - Home Assistant with the ESPHome integration. It's built in.
@@ -80,18 +80,6 @@ On Linux or in WSL. On Windows, clone the repository inside WSL too, and run thi
 ```
 sudo apt install git qemu-user-static binfmt-support uidmap e2fsprogs
 python3 tools/install-ivy.py --build-only
-```
-
-If it says the release doesn't have all the Smart Display 7 needs (v1.6.89 doesn't), build the program with
-Go and name it in `ECHOD`. `tools/techo5-tree.sh` gets the techo5 source this repository builds with. Give the
-program the release's version and the date, so Home Assistant shows what runs:
-
-```
-tree=$(bash tools/techo5-tree.sh)
-v=github.com/HuskerMinion/techo5/echod/internal/layout.Version=$(cut -d' ' -f1 TECHO5_VERSION)_$(date +%Y%m%d)
-out=$PWD/build/echod-ivy
-(cd "$tree/echod" && GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X $v" -o "$out" ./cmd/echod)
-ECHOD=build/echod-ivy python3 tools/install-ivy.py --build-only
 ```
 
 It prints where the image is, a file called `techo5-system-ivy-<version>.img`. It holds nothing of Lenovo's.
