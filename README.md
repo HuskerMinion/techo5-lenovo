@@ -1,5 +1,7 @@
 # TECHO5 Lenovo
 
+> **Not ready to install from yet.** This repository has no release of its own so far. Until it does, use the guides in [techo5](https://github.com/HuskerMinion/techo5): [ThinkSmart View](https://github.com/HuskerMinion/techo5/blob/main/docs/install-thinksmart.md) and [Smart Clock](https://github.com/HuskerMinion/techo5/blob/main/docs/install-sparrow.md).
+
 **TECHO5 for Lenovo's smart displays.** It replaces their Android with a small Linux system that talks to Home
 Assistant. It's the same TECHO5 that runs on the [Echo Shows](https://github.com/HuskerMinion/techo5), the
 [Echo Spot](https://github.com/HuskerMinion/techo5-spot) and the
