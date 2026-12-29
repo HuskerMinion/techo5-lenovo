@@ -28,8 +28,8 @@ read back, start. docs/install-ivy.md is the guide. What differs:
 It writes system_a, vbmeta_a, the first 4 MiB of userdata and the A/B record in misc, and nothing else:
 never the preloader, the partition table, the loader (lk), TrustZone (tee) or a kernel.
 
-No release knows this display yet: to build the image, put the path of a daemon built from this tree in
-ECHOD (docs/install-ivy.md).
+No release knows this display yet: to build the image, put the path of a daemon you built in ECHOD
+(docs/install-ivy.md).
 """
 import glob
 import hashlib
@@ -727,8 +727,8 @@ def restore_text(parts):
 
 def check_daemon(data, where):
     if MODEL not in data or MIC_WIDTH not in data:
-        base.fail('%s does not have all the Smart Display 7 needs. Build the program from this\n'
-                  '   tree (docs/install-ivy.md, "Build TECHO5") and put its path in ECHOD' % where)
+        base.fail('%s does not have all the Smart Display 7 needs. Build the program\n'
+                  '   (docs/install-ivy.md, "Build TECHO5") and put its path in ECHOD' % where)
 
 
 def build_store(rel, work, inputs):
