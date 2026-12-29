@@ -186,7 +186,7 @@ dm_mib=$(( DM_SECTORS / 2048 ))
 [ "$size" -le "$dm_mib" ] || { echo "mkstore: $size MiB does not fit dm-0 ($dm_mib MiB)" >&2; exit 1; }
 # lazy_itable_init=0: every inode table written and marked zeroed. Amazon's 4.4 kernel flags a store
 # with one left to zero ("marked as needing zeroing") as having errors each time it mounts it, and then
-# refuses to grow it (#192); Lenovo's 4.4 is treated the same way.
+# refuses to grow it (techo5 issue 192); Lenovo's 4.4 is treated the same way.
 mke2fs -q -t ext4 -b 4096 -I 256 -N "$inodes" -L "$LABEL" -m 0 \
 	-O none,ext_attr,resize_inode,dir_index,filetype,extent,sparse_super,large_file,huge_file,uninit_bg,dir_nlink,extra_isize \
 	-E root_owner=0:0,lazy_itable_init=0 -d "$R" "$OUT" "${size}M"

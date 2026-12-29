@@ -4,7 +4,7 @@
 > display from a shop has. It has installed TECHO5 and brought Lenovo's system back on one real display, which
 > has the factory firmware. With the retail firmware that has only run on a computer, on a simulated display. If
 > yours has it, you would be the first: keep the backup the installer makes, and please say how it went in
-> [#1241](https://github.com/HuskerMinion/techo5/issues/1241).
+> [techo5 issue 1241](https://github.com/HuskerMinion/techo5/issues/1241).
 
 > **Lenovo's old kernel, 4.4.95, stays on the display, and it lacks security fixes.** TECHO5's updates don't
 > replace it. The retail firmware's kernel lacks at least one fix that the factory one has (CVE-2018-17182), and
@@ -32,7 +32,7 @@ and your data. The installer makes a backup first, and stops if anything isn't a
 - A Windows, Linux or Mac computer with Python 3 and git, and 5 GB free for the backup.
 - Linux or WSL (x86_64) with Go to build TECHO5 for the display. No release knows this display yet.
 - `fastboot`, only to look at the unlock or for a display that doesn't start. It's in Google's [SDK Platform
-  Tools](https://developer.android.com/tools/releases/platform-tools): unzip them into the `techo5` folder.
+  Tools](https://developer.android.com/tools/releases/platform-tools): unzip them into the `techo5-lenovo` folder.
 - Home Assistant with the ESPHome integration. It's built in.
 
 ## Before you start
@@ -62,8 +62,8 @@ Smart Clock's partition table, which happens when somebody puts the clock's firm
 ## Step 1: Get the tools
 
 ```
-git clone https://github.com/HuskerMinion/techo5
-cd techo5
+git clone https://github.com/HuskerMinion/techo5-lenovo
+cd techo5-lenovo
 python3 -m venv ~/mtk-venv
 . ~/mtk-venv/bin/activate
 pip install git+https://github.com/bkerler/mtkclient@f591dcffa90684ea6e6973c373dd06a8a0a5c640
@@ -82,17 +82,20 @@ sudo apt install git qemu-user-static binfmt-support uidmap e2fsprogs
 python3 tools/install-ivy.py --build-only
 ```
 
-If it says the release doesn't have all the Smart Display 7 needs (v1.6.89 doesn't), build the program from this
-tree with Go and name it in `ECHOD`. Give it the release's version and the date, so Home Assistant shows what runs:
+If it says the release doesn't have all the Smart Display 7 needs (v1.6.89 doesn't), build the program with
+Go and name it in `ECHOD`. `tools/techo5-tree.sh` gets the techo5 source this repository builds with. Give the
+program the release's version and the date, so Home Assistant shows what runs:
 
 ```
-v=github.com/HuskerMinion/techo5/echod/internal/layout.Version=v1.6.89_$(date +%Y%m%d)
-(cd echod && GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X $v" -o ../build/echod-ivy ./cmd/echod)
+tree=$(bash tools/techo5-tree.sh)
+v=github.com/HuskerMinion/techo5/echod/internal/layout.Version=$(cut -d' ' -f1 TECHO5_VERSION)_$(date +%Y%m%d)
+out=$PWD/build/echod-ivy
+(cd "$tree/echod" && GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X $v" -o "$out" ./cmd/echod)
 ECHOD=build/echod-ivy python3 tools/install-ivy.py --build-only
 ```
 
 It prints where the image is, a file called `techo5-system-ivy-<version>.img`. It holds nothing of Lenovo's.
-On Windows, copy it into your Windows `techo5` folder.
+On Windows, copy it into your Windows `techo5-lenovo` folder.
 
 Newer Ubuntu versions block the build with an AppArmor rule. The installer says so, and how to lift it.
 
