@@ -39,6 +39,8 @@ Questions and ideas go to [TECHO5's Discussions](https://github.com/HuskerMinion
 | [tools/linux/sparrow/](tools/linux/sparrow/) | The Smart Clock's image tools |
 | [tools/linux/ivy/](tools/linux/ivy/) | The Smart Display 7's image tools |
 | [docs/thinksmart-details.md](docs/thinksmart-details.md) | How the ThinkSmart View is laid out, how it updates, and building your own image |
+| [tools/linux/amber/](tools/linux/amber/) | The Smart Display 8's kernel, lk2nd and image tools |
+| [docs/amber-details.md](docs/amber-details.md) | How the Smart Display 8 is laid out, how it starts and updates |
 
 The program itself, `echod`, is in [techo5](https://github.com/HuskerMinion/techo5), with the parts of it that
 are only for these devices. So are the root filesystem and the slot tools. This repository builds with one techo5
@@ -52,6 +54,9 @@ first time you build. To build with your own techo5 checkout, set `TECHO5_TREE` 
 - The ThinkSmart View was ported by [@tfitts](https://github.com/tfitts). It builds on work by rickx, m0s4ik,
   Jetha Chan and the msm8953-mainline and lk2nd projects.
 - The Smart Clock and the Smart Display 7 were ported by [@SwayneManor](https://github.com/SwayneManor).
+- The Smart Display 8 was ported by [@trader987](https://github.com/trader987). It builds on the ThinkSmart View's
+  kernel and lk2nd, and on [lenovo-display-ha-kiosk](https://github.com/TRusselo/lenovo-display-ha-kiosk) by
+  Tristyn Russelo for the unlock.
 - `echod` began as [EchoLocal](https://github.com/ygelfand/echolocal)'s daemon, by Yuri Gelfand (MIT).
 
 [NOTICE](NOTICE) has the full list.
