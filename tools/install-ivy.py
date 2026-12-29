@@ -65,9 +65,7 @@ VDEX = '/system/app/FactoryKit-debug/oat/arm/FactoryKit-debug.vdex'
 DAEMON = '/slots/a/usr/local/bin/techo5'
 MODEL = b'Lenovo Smart Display 7 (ivy)'  # what a daemon that knows the display has in it (layout/ivy.go)
 MIC_WIDTH = b"which is neither firmware's"  # and one that takes both firmwares' microphones (mic/ivy.go)
-BT_DIR = '/slots/a/lib/modules/4.4.95+/%s/extra/'
 BT_SETS = ('factory', 'retail')  # one for each of Lenovo's kernels (tools/linux/ivy/build-bt-modules.sh)
-BT_MODULES = ('bluetooth.ko', 'hci_vhci.ko', 'rfcomm.ko')
 
 # Lenovo's partition table for the display (partition-table.img in its firmware): name, offset and size in
 # bytes. userdata takes what is left of the eMMC.
@@ -462,25 +460,12 @@ def check_slot_a(folder):
             raise SlotError('%s_a is not the one its vbmeta_a was made for' % name)
 
 
-def script(*args):
-    """One of the board's own scripts; (exit code, what it said)."""
-    r = subprocess.run([sys.executable, '-I', '-B'] + list(args), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    return r.returncode, r.stdout.decode('utf-8', 'replace').strip()
-
-
-def scratch(work, name):
-    out = os.path.join(work, name)
-    shutil.rmtree(out, ignore_errors=True)
-    os.makedirs(out)
-    return out
-
-
 def check_drivers(folder, work, system):
     """The Wi-Fi and Bluetooth drivers in slot a's system against the kernel in boot_a, by the version of
     every symbol; then the image's sets of Bluetooth modules, to pick the one that fits. None costs only
     Bluetooth."""
-    del bt_fits[:]
-    out = scratch(work, 'ivy-kernel')
+    del base.bt_fits[:]
+    out = base.scratch(work, 'ivy-kernel')
     try:
         stock = os.path.join(folder, 'system_a.bin')
         drivers = [os.path.join(out, 'wlan.ko')]
@@ -489,37 +474,20 @@ def check_drivers(folder, work, system):
         if bt:
             drivers.append(os.path.join(out, 'btmtksdio.ko'))
             base.write_bytes(drivers[1], bt)
-        code, said = script(os.path.join(IVY, 'kernel-info.py'), os.path.join(folder, 'boot_a.bin'), out, *drivers)
+        code, said = base.script(base.KERNEL_INFO, os.path.join(folder, 'boot_a.bin'), out, *drivers)
         if code:
             raise SlotError("slot a's drivers do not belong to its kernel (%s)" % (said.splitlines() or ['?'])[-1])
-        sets = {}
-        with open(system, 'rb') as f:
-            image = Ext4(f)
-            for s in BT_SETS:
-                for n in BT_MODULES:
-                    try:
-                        data = image.read(BT_DIR % s + n)
-                    except Ext4Error:
-                        continue
-                    sets.setdefault(s, []).append(os.path.join(out, s + '-' + n))
-                    base.write_bytes(sets[s][-1], data)
-        if not sets:
+        fits = base.fitting_set(system, BT_SETS, out, base.read_file(drivers[0]))
+        if fits is None:
             base.note('the image has no Bluetooth modules: the display will run without Bluetooth')
-            return
-        magic = re.search(rb'vermagic=([^\0]*)', base.read_file(drivers[0])).group(1).decode().strip()
-        for s, mods in sets.items():
-            code, _ = script(os.path.join(base.SPARROW, 'check-modules.py'), os.path.join(out, 'symvers.txt'), magic, *mods)
-            if len(mods) == len(BT_MODULES) and code == 0:
-                bt_fits.append(s)
-                base.note("the image's %s Bluetooth modules fit this display's kernel" % s)
-                return
-        base.note("the image's Bluetooth modules were built for another kernel than this display's: it will\n"
-                  '   run without Bluetooth until they are built for this one (docs/install-ivy.md)')
+        elif fits:
+            base.bt_fits.append(fits)
+            base.note("the image's %s Bluetooth modules fit this display's kernel" % fits)
+        else:
+            base.note("the image's Bluetooth modules were built for another kernel than this display's: it will\n"
+                      '   run without Bluetooth until they are built for this one (docs/install-ivy.md)')
     finally:
         shutil.rmtree(out, ignore_errors=True)
-
-
-bt_fits = []  # the set check_drivers found, for unit_files
 
 
 BOOT_NOW = 'ivy-boot_a.bin'  # the kernel on the display now, in the work folder
@@ -624,15 +592,15 @@ def backup_verified(folder, parts, cid, gpt_head, by_hand=False):
 def unit_files(folder, work):
     """name -> bytes for the archive's lenovo/, from slot a in the backup."""
     files = {}
-    out = scratch(work, 'ivy-tables')
+    out = base.scratch(work, 'ivy-tables')
     try:
         stock = os.path.join(folder, 'system_a.bin')
         files['modules/wlan_drv_gen4_mt7668.ko'] = base.stock_system(stock)
         bt = base.stock_bluetooth(stock)
         if bt:
             files['modules/btmtksdio.ko'] = bt
-            if bt_fits:
-                files['modules/bt-set'] = bt_fits[0].encode() + b'\n'
+            if base.bt_fits:
+                files['modules/bt-set'] = base.bt_fits[0].encode() + b'\n'
         else:
             base.note('the stock system has no Bluetooth driver for its kernel: no Bluetooth')
         app = os.path.join(out, 'app')
@@ -644,7 +612,7 @@ def unit_files(folder, work):
             with open(os.path.join(folder, 'oem_a.bin'), 'rb') as f:
                 base.write_bytes(app, Ext4(f).read(base.OEM_APK))
             firmware, reader = 'retail', 'oem-tables.py'
-        code, said = script(os.path.join(IVY, reader), app, out)
+        code, said = base.script(os.path.join(IVY, reader), app, out)
         if code:
             base.fail("the amplifier and microphone tables are not in Lenovo's %s firmware as expected:\n   %s\n"
                       '   Nothing was written.' % (firmware, said))

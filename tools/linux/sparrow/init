@@ -312,7 +312,8 @@ store_ro() { sync; mount -o remount,ro / 2>/dev/null || crumb "store: remount ro
 if [ -n "$PENDING" ] && [ $MODE = store ]; then
 	if store_rw; then
 		if mkdir -p /lenovo/modules && cp $PENDING/*.bin $PENDING/silence.wav /lenovo/ &&
-			cp $PENDING/modules/*.ko /lenovo/modules/ && sync; then
+			cp $PENDING/modules/*.ko /lenovo/modules/ &&
+			{ [ ! -s $PENDING/modules/bt-set ] || cp $PENDING/modules/bt-set /lenovo/modules/; } && sync; then
 			crumb "install: the unit's own files copied into /lenovo"
 			rm -rf $LOGDIR/lenovo-pending
 			LEN=/lenovo

@@ -3,8 +3,9 @@
 
     kernel-info.py <stock boot_a image> <outdir> [<stock module.ko>...]
 
-Writes <outdir>/config, the configuration the kernel was built with (IKCONFIG), and <outdir>/symvers.txt, the
-version (CRC) of every symbol it exports, as "<crc> <symbol>" lines for ../sparrow/check-modules.py. The
+Writes <outdir>/config, the configuration the kernel was built with (IKCONFIG), <outdir>/symvers.txt, the
+version (CRC) of every symbol it exports, as "<crc> <symbol>" lines for ../sparrow/check-modules.py, and
+<outdir>/built, the date it was built, as in /proc/version (empty when it is not found). The
 stock modules, when given, say whether the versions were read right: each of theirs has to be the same.
 """
 import os
@@ -14,6 +15,7 @@ import sys
 import zlib
 
 KERNEL = 0xffffff0000000000  # where the kernel's addresses start
+BUILT = re.compile(rb'Linux version [^\n\0]*\) #\d+ [A-Z_ ]*([A-Z][a-z]{2} [A-Z][a-z]{2} +\d+ [\d:]{8} [A-Z]+ \d{4})\n')
 NAME = re.compile(rb'[A-Za-z_][A-Za-z0-9_.]*\0')
 
 
@@ -34,6 +36,12 @@ def config(img):
     """The kernel's own configuration."""
     at = img.index(b'IKCFG_ST') + 8
     return zlib.decompressobj(31).decompress(img[at:])
+
+
+def built(img):
+    """The date the kernel was built, or ''."""
+    m = BUILT.search(img)
+    return m.group(1).decode() if m else ''
 
 
 def exports(img):
@@ -93,6 +101,8 @@ def main(argv):
         f.write(config(img))
     with open(os.path.join(argv[2], 'symvers.txt'), 'w') as f:
         f.writelines('%08x %s\n' % (c, s) for s, c in sorted(versions.items()))
+    with open(os.path.join(argv[2], 'built'), 'w') as f:
+        f.write(built(img))
     print('kernel-info: %d symbol versions, checked against %d stock modules' % (len(versions), len(argv) - 3))
 
 

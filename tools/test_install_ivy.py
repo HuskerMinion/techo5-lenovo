@@ -30,6 +30,7 @@ sys.dont_write_bytecode = True
 import test_install_sparrow as tis  # noqa: E402
 
 ts = tis.ts
+crcs, boot, module = tis.crcs, tis.boot, tis.module
 ivy = tis.load(os.path.join(HERE, 'install-ivy.py'), 'install_ivy')
 base = ivy.base
 KiB, MiB, SECTOR, CID = 1024, 1 << 20, 512, tis.CID
@@ -37,61 +38,10 @@ KiB, MiB, SECTOR, CID = 1024, 1 << 20, 512, tis.CID
 SIZES = dict(tis.LAYOUT, misc=1 * MiB, seccfg=8 * KiB, lk_a=8 * KiB, lk_b=8 * KiB, tee_a=8 * KiB, tee_b=8 * KiB,
              boot_a=256 * KiB, vendor_a=1 * MiB, system_a=8 * MiB, oem_a=4 * MiB, userdata=8 * MiB)
 SMALL = [(n, SIZES[n]) for n, _, _ in ivy.LAYOUT]
-VERMAGIC = b'4.4.95+ SMP preempt mod_unload aarch64'
 FACTORY = {'MIC_ADC_INIT': [[0, 0], [1, 1], [0x1b, 0x4c]], 'AMPLIFIER_HIZ_STATE': [[0, 0], [0x7f, 0]],
            'AMP_INIT': [[3, 2], [1, 0x11]]}
 RETAIL = {'MIC_ADC_INIT': [[0, 0], [1, 1], [0x1b, 0x3c], [0x40, 0]], 'AMPLIFIER_HIZ_STATE': [[0, 0], [0x7f, 1]],
           'AMP_INIT': [[3, 2], [1, 0x12]]}
-
-
-def crcs(seed):
-    """The symbol versions of one made-up kernel."""
-    return {'sym_%04d' % i: struct.unpack('<I', hashlib.md5(b'%d %d' % (seed, i)).digest()[:4])[0]
-            for i in range(1200)}
-
-
-def boot(versions):
-    """A boot image whose arm64 kernel exports versions, with the tables kernel-info.py reads."""
-    start, at = 0xffffff8008080000, 4096
-    names = sorted(versions)
-    strings, where = bytearray(b'\0'), []
-    for n in names:
-        where.append(len(strings))
-        strings += n.encode() + b'\0'
-    strings += bytes(-len(strings) % 8)
-    text = at + len(names) * 24
-    img = bytearray(at) + bytes(len(names) * 16) + b''.join(struct.pack('<Q', versions[n]) for n in names) + strings
-    img[56:60] = b'ARMd'
-    for i, w in enumerate(where):
-        img += struct.pack('<QQQ', start + at + 16 * i, 0x403, start + 64)
-        img += struct.pack('<QQQ', start + at + 16 * i + 8, 0x403, start + text + w)
-    img += b'IKCFG_ST' + gzip.compress(b'CONFIG_ARM64=y\n')
-    head = bytearray(2048)
-    head[:8] = b'ANDROID!'
-    struct.pack_into('<I', head, 36, 2048)
-    return bytes(head) + gzip.compress(bytes(img), mtime=0)
-
-
-def module(versions, names, pad=0):
-    """An arm64 module that imports names at versions, as far as check-modules.py reads one."""
-    strtab, symtab = bytearray(b'\0'), bytearray(24)
-    for n in names:
-        symtab += struct.pack('<IBBHQQ', len(strtab), 0x10, 0, 0, 0, 0)
-        strtab += n.encode() + b'\0'
-    secs = [('', b''), ('.modinfo', b'vermagic=' + VERMAGIC + b' \0'),
-            ('__versions', b''.join(struct.pack('<Q56s', versions[n], n.encode()) for n in names)),
-            ('.strtab', bytes(strtab)), ('.symtab', bytes(symtab)), ('.data', os.urandom(pad))]
-    shstr = b''.join(n.encode() + b'\0' for n, _ in secs) + b'.shstrtab\0'
-    secs.append(('.shstrtab', shstr))
-    body, heads, name = bytearray(64), b'', 0
-    for n, data in secs:
-        heads += struct.pack('<IIQQQQIIQQ', name, 1 if n else 0, 0, 0, len(body), len(data), 0, 0, 1, 0)
-        name += len(n) + 1
-        body += data
-    body[:6] = b'\x7fELF\x02\x01'
-    struct.pack_into('<Q', body, 0x28, len(body))
-    struct.pack_into('<HHH', body, 0x3a, 64, len(secs), len(secs) - 1)
-    return bytes(body) + heads
 
 
 def dex(cls, tables):
@@ -197,7 +147,7 @@ class Install(unittest.TestCase):
         if not isinstance(modules, dict):
             modules = {'factory': modules}
         for s, mods in modules.items():
-            files.update({ivy.BT_DIR % s + n: m for n, m in zip(ivy.BT_MODULES, mods)})
+            files.update({base.BT_DIR % s + n: m for n, m in zip(base.BT_MODULES, mods)})
         path = os.path.join(cls.shared, name + '-out.img')
         with open(path, 'wb') as f:
             f.write(cls.ext4(name, files, 2 * MiB, 'techo5-store'))
@@ -752,7 +702,7 @@ class Install(unittest.TestCase):
                     f.write(said)
             r = subprocess.run(['/bin/sh', '-ec', conf.replace('/store/lenovo/modules/bt-set', note) + '\necho $T5_MODULES'],
                                capture_output=True, text=True)
-            self.assertEqual(r.stdout.strip() + '/extra/', ivy.BT_DIR[len('/slots/a'):] % want, r.stderr)
+            self.assertEqual(r.stdout.strip() + '/extra/', base.BT_DIR[len('/slots/a'):] % want, r.stderr)
 
 
 FAKE_FASTBOOT = r"""

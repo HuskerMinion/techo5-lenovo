@@ -137,6 +137,12 @@ KO = ('/system/lib/modules/4.4.95+/kernel/drivers/misc/mediatek/connectivity/wla
 # The Bluetooth half of the same chip (/dev/stpbt).
 BT_KO = '/system/lib/modules/4.4.95+/kernel/drivers/misc/mediatek/connectivity/bt/mt76xx/sdio/btmtksdio.ko'
 OEM_APK = '/app/com.google.android.things.sparrow.oem/app.apk'
+# The Bluetooth modules in the image: a set for each of Lenovo's kernels (tools/linux/sparrow/build-bt-modules.sh).
+BT_DIR = '/slots/a/lib/modules/4.4.95+/%s/extra/'
+BT_SETS = ('2020', '2021')
+BT_MODULES = ('bluetooth.ko', 'hci_vhci.ko', 'rfcomm.ko')
+KERNEL_INFO = os.path.join(HERE, 'linux', 'ivy', 'kernel-info.py')
+ISSUES = 'https://github.com/HuskerMinion/techo5-lenovo/issues'
 
 WIFI_CONF = 'ctrl_interface=/run/wpa\nupdate_config=0\nnetwork={\n\tssid=%s\n\tscan_ssid=1\n\tpsk=%s\n}\n'
 
@@ -686,7 +692,87 @@ def first_reads(a, work):
 
 def check_unit(mtk, by, folder, work, system, fresh):
     """What else has to hold before anything is written, with the backup read (fresh: just now, else in an
-    earlier run; folder is None in a dry run that has no backup yet). Nothing for the clock."""
+    earlier run; folder is None in a dry run that has no backup yet). For the clock only Bluetooth is looked
+    at, and that never stops an install."""
+    del bt_fits[:]
+    if folder:
+        check_bluetooth(folder, work, system)
+
+
+def script(*args):
+    """One of the board's own scripts; (exit code, what it said)."""
+    r = subprocess.run([sys.executable, '-I', '-B'] + list(args), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    return r.returncode, r.stdout.decode('utf-8', 'replace').strip()
+
+
+def scratch(work, name):
+    out = os.path.join(work, name)
+    shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(out)
+    return out
+
+
+bt_fits = []  # the set of Bluetooth modules that fits the unit's kernel, for unit_files
+
+
+def fitting_set(system, names, out, driver):
+    """Which of the image's sets of Bluetooth modules the unit's kernel takes, by the version of every symbol
+    (out/symvers.txt, from kernel-info.py; driver is a stock module, for its vermagic): its name, '' when none
+    does, None when the image has no modules."""
+    sets = {}
+    with open(system, 'rb') as f:
+        image = Ext4(f)
+        for s in names:
+            for n in BT_MODULES:
+                try:
+                    data = image.read(BT_DIR % s + n)
+                except Ext4Error:
+                    continue
+                sets.setdefault(s, []).append(os.path.join(out, s + '-' + n))
+                write_bytes(sets[s][-1], data)
+    if not sets:
+        return None
+    magic = re.search(rb'vermagic=([^\0]*)', driver).group(1).decode().strip()
+    for s, mods in sets.items():
+        if len(mods) == len(BT_MODULES):
+            code, _ = script(os.path.join(SPARROW, 'check-modules.py'), os.path.join(out, 'symvers.txt'), magic, *mods)
+            if code == 0:
+                return s
+    return ''
+
+
+def check_bluetooth(folder, work, system):
+    """The image's Bluetooth modules against the clock's own kernel, from the backup. The clock picks a set by
+    the kernel's build date; for a date it doesn't know, it takes the one found here."""
+    out = scratch(work, BOARD + '-kernel')
+    try:
+        stock = os.path.join(folder, 'system_a.bin')
+        wlan, bt = stock_system(stock), stock_bluetooth(stock)
+        if not bt:
+            return  # unit_files says so
+        drivers = [os.path.join(out, n) for n in ('wlan.ko', 'btmtksdio.ko')]
+        for path, data in zip(drivers, (wlan, bt)):
+            write_bytes(path, data)
+        code, said = script(KERNEL_INFO, os.path.join(folder, 'boot_a.bin'), out, *drivers)
+        if code:
+            raise ValueError((said.splitlines() or ['?'])[-1])
+        fits = fitting_set(system, BT_SETS, out, wlan)
+        built = read_file(os.path.join(out, 'built')).decode() or 'date not found'
+    except (Ext4Error, OSError, ValueError, struct.error) as e:
+        note("could not check the image's Bluetooth modules against this clock's kernel (%s).\n"
+             '   The install goes on: only Bluetooth may not work' % e)
+        return
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+    if fits is None:
+        note('the image has no Bluetooth modules: the clock will run without Bluetooth\n'
+             '   (docs/install-sparrow.md, "Bluetooth")')
+    elif fits:
+        bt_fits.append(fits)
+        note("the image's %s Bluetooth modules fit this clock's kernel" % fits)
+    else:
+        note("none of the image's Bluetooth modules fit this clock's kernel: everything but Bluetooth will work.\n"
+             '   Please say so at %s, with the date\n   the kernel was built: %s' % (ISSUES, built))
 
 
 def silence_wav():
@@ -712,6 +798,8 @@ def unit_files(folder, work):
     bt = stock_bluetooth(os.path.join(folder, 'system_a.bin'))
     if bt:
         files['modules/btmtksdio.ko'] = bt
+        if bt_fits:
+            files['modules/bt-set'] = bt_fits[0].encode() + b'\n'
     else:
         note("the stock system has no Bluetooth driver for its kernel: the clock will run without Bluetooth")
     out = os.path.join(work, BOARD + '-tables')
