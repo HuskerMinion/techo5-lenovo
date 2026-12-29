@@ -107,7 +107,7 @@ versions listed for the modules differ between the December one and 2021's, so t
 | --- | --- | --- | --- |
 | `2020` | Nov 18 20:44:19 UTC 2020 | `all-vmacache-seqnum-64bit.patch` | yes |
 | `2020` | Dec 13 06:40:10 UTC 2020 | the same modules | yes |
-| `2021` | Oct 5 18:35:18 UTC 2021 | the 2020 one, and `2021-inode-i-sequence.patch` | not yet, only checked |
+| `2021` | Oct 5 18:35:18 UTC 2021 | the 2020 one, and `2021-inode-i-sequence.patch` | yes |
 
 `device.conf` picks the set by that date. On any other kernel nothing loads, and the log says
 `bt: no bluetooth.ko in /lib/modules/4.4.95+/unknown-kernel/extra`.
