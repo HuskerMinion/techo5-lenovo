@@ -18,7 +18,9 @@ import tarfile
 import tempfile
 import unittest
 import uuid
+import zipfile
 import zlib
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -30,7 +32,8 @@ from techo5lib import Fail  # noqa: E402
 
 S = ia.SECTOR
 BASIC = uuid.UUID('ebd0a0a2-b9e5-4433-87c0-68b6b72699c7')
-DISK = uuid.UUID('21fb2f50-94bd-4b9b-b619-ae1a109e254f')
+# Made up, like everything of the unit's in here.
+DISK = uuid.UUID('00112233-4455-6677-8899-aabbccddeeff')
 
 
 def names():
@@ -150,6 +153,35 @@ class Backup(unittest.TestCase):
             f.seek(ia.LK2ND_SPAN)
             f.write(b'ANDROID!')
         self.assertIn('lk2nd', ia.not_stock(self.parts))
+
+
+@unittest.skipIf(os.name == 'nt', 'Windows has no folder modes')
+class BackupIsPrivate(unittest.TestCase):
+    """A backup holds what is unique to the unit, so nobody else on the computer may open its folder."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.addCleanup(os.umask, os.umask(0o022))
+
+    def test_a_new_one_and_one_from_before(self):
+        class Edl:
+            def read_part(self, name, path):
+                ia.write_bytes(path, b'x')
+        folder = os.path.join(self.dir, 'backup')
+        os.makedirs(folder)  # as an earlier version of the installer left it
+        with mock.patch.object(ia, 'backup_missing', side_effect=[['persist'], []]), mock.patch.object(ia, 'write_sums'):
+            ia.make_backup(Edl(), b'gpt', [], folder)
+        self.assertEqual(os.stat(folder).st_mode & 0o777, 0o700)
+        self.assertTrue(os.path.exists(os.path.join(folder, 'partitions', 'persist.bin')))
+
+    def test_one_from_a_zip(self):
+        path = os.path.join(self.dir, 'b.zip')
+        with zipfile.ZipFile(path, 'w') as z:
+            z.writestr('partitions/persist.bin', b'x')
+        got = ia.unpack_backup(path, self.dir)
+        self.assertEqual(os.stat(got).st_mode & 0o777, 0o700)
+        self.assertTrue(os.path.exists(os.path.join(got, 'partitions', 'persist.bin')))
 
 
 class Settings(unittest.TestCase):

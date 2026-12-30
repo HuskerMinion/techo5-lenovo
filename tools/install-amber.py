@@ -264,6 +264,13 @@ def backup_problems(folder, primary):
     return ''
 
 
+def private_dir(folder):
+    """A backup holds data unique to the unit: only its owner may look into the folder."""
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    if os.name != 'nt':
+        os.chmod(folder, 0o700)
+
+
 def unpack_backup(path, work):
     """--backup may be a folder or lenovo-display-ha-kiosk's zip of one."""
     if os.path.isdir(path):
@@ -271,6 +278,7 @@ def unpack_backup(path, work):
     dest = os.path.join(work, 'amber-backup-' + os.path.splitext(os.path.basename(path))[0])
     if not os.path.exists(os.path.join(dest, 'SHA256SUMS')):
         note('unpacking %s' % path)
+        private_dir(dest)
         with zipfile.ZipFile(path) as z:
             for i in z.infolist():
                 p = i.filename
@@ -296,6 +304,7 @@ def not_stock(parts):
 
 
 def make_backup(edl, primary, entries, folder):
+    private_dir(folder)
     parts = os.path.join(folder, 'partitions')
     os.makedirs(parts, exist_ok=True)
     write_bytes(os.path.join(parts, GPT_FILE), primary)
