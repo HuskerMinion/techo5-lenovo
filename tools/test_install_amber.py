@@ -13,6 +13,7 @@ import io
 import os
 import shutil
 import struct
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -182,6 +183,28 @@ class BackupIsPrivate(unittest.TestCase):
         got = ia.unpack_backup(path, self.dir)
         self.assertEqual(os.stat(got).st_mode & 0o777, 0o700)
         self.assertTrue(os.path.exists(os.path.join(got, 'partitions', 'persist.bin')))
+        # One an earlier version of the installer unpacked, with its checksums there.
+        ia.write_bytes(os.path.join(got, 'SHA256SUMS'), b'')
+        os.chmod(got, 0o755)
+        self.assertEqual(ia.unpack_backup(path, self.dir), got)
+        self.assertEqual(os.stat(got).st_mode & 0o777, 0o700)
+
+
+@unittest.skipUnless(shutil.which('mke2fs') and shutil.which('debugfs'), 'needs e2fsprogs')
+class Ext4File(unittest.TestCase):
+    def test_a_folder_with_a_space(self):
+        folder = os.path.join(tempfile.mkdtemp(), 'my backup')
+        self.addCleanup(shutil.rmtree, os.path.dirname(folder))
+        os.makedirs(os.path.join(folder, 'in'))
+        data = bytes(range(256)) * 40
+        ia.write_bytes(os.path.join(folder, 'in', 'oem.prop'), data)
+        ia.write_bytes(os.path.join(folder, 'in', 'empty'), b'')
+        image = os.path.join(folder, 'oem_a.bin')
+        subprocess.run(['mke2fs', '-q', '-t', 'ext4', '-d', os.path.join(folder, 'in'), image, '4M'], check=True)
+        self.assertEqual(ia.ext4_file(image, '/oem.prop'), data)
+        self.assertIsNone(ia.ext4_file(image, '/empty'))
+        self.assertIsNone(ia.ext4_file(image, '/missing'))
+        self.assertEqual(sorted(os.listdir(folder)), ['in', 'oem_a.bin'])
 
 
 class Settings(unittest.TestCase):
@@ -222,6 +245,7 @@ class Fastboot(unittest.TestCase):
     def test_allows(self):
         for part in ('boot_a', 'system_a', 'userdata'):
             ia.fastboot('true', 'serial', 'flash', part, 'x')
+            ia.fastboot('true', 'serial', 'flash', part, '/home/me/format/system-erase.img')
 
     def test_value(self):
         out = '(bootloader) avb-locked: 0\n(bootloader) at-perm-attr-hash: 802e\nproduct: msm8x53\n'
@@ -284,6 +308,17 @@ class UsbModes(unittest.TestCase):
             self.plug(ids)
             self.assertEqual(ia.usb_mode(self.dir), want)
         self.assertIsNone(ia.usb_mode(os.path.join(self.dir, 'nothing')))
+
+    def test_a_phone_beside_it(self):
+        for unit, want in ((('05c6', '9008'), 'EDL'), (('18d1', 'd00d'), 'fastboot')):
+            self.plug(unit)
+            shutil.copytree(os.path.join(self.dir, '3-2'), os.path.join(self.dir, '3-9'))
+            ia.write_bytes(os.path.join(self.dir, '3-9', 'idVendor'), b'18d1\n')
+            ia.write_bytes(os.path.join(self.dir, '3-9', 'idProduct'), b'4ee7\n')
+            for order in (sorted, lambda names: sorted(names, reverse=True)):
+                names = order(os.listdir(self.dir))
+                with mock.patch.object(ia.os, 'listdir', return_value=names):
+                    self.assertEqual(ia.usb_mode(self.dir), want)
 
     def run_wait(self, timeline, minutes=1):
         """timeline: (seconds, USB ids or None) the unit shows from then on. Returns what was said."""

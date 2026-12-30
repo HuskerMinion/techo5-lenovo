@@ -276,9 +276,9 @@ def unpack_backup(path, work):
     if os.path.isdir(path):
         return os.path.abspath(path)
     dest = os.path.join(work, 'amber-backup-' + os.path.splitext(os.path.basename(path))[0])
+    private_dir(dest)
     if not os.path.exists(os.path.join(dest, 'SHA256SUMS')):
         note('unpacking %s' % path)
-        private_dir(dest)
         with zipfile.ZipFile(path) as z:
             for i in z.infolist():
                 p = i.filename
@@ -341,16 +341,8 @@ The backup holds data unique to this unit (persist, modemst, devinfo, keymaster)
 
 def ext4_file(image, path):
     """A file from an ext4 image, or None."""
-    out = image + '.extract'
-    if os.path.exists(out):
-        os.remove(out)
-    subprocess.run(tool('debugfs') + ['-R', 'dump %s %s' % (path, out), image],
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if not os.path.exists(out) or os.path.getsize(out) == 0:
-        return None
-    data = read_file(out)
-    os.remove(out)
-    return data
+    return subprocess.run(tool('debugfs') + ['-R', 'cat %s' % path, image],
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout or None
 
 
 def first_file(image, paths):
@@ -477,17 +469,18 @@ NOT_YET = ("nothing yet. If the screen shows the Lenovo logo, the unit is starti
 
 def usb_mode(sysfs=USB_SYSFS):
     """The mode the unit is in, from the USB devices the computer sees: EDL, fastboot, Android, TECHO5 or
-    none; None where there is no sysfs to tell (not Linux)."""
+    none; None where there is no sysfs to tell (not Linux). EDL and fastboot go before the others: a phone
+    may be plugged in too."""
     if not os.path.isdir(sysfs):
         return None
-    found = 'none'
+    found = set()
     for d in os.listdir(sysfs):
         try:
             ids = tuple(read_file(os.path.join(sysfs, d, f)).decode().strip() for f in ('idVendor', 'idProduct'))
         except (OSError, UnicodeDecodeError):
             continue
-        found = USB_MODES.get(ids, found)
-    return found
+        found.add(USB_MODES.get(ids, 'none'))
+    return next((m for m in ('EDL', 'fastboot', 'TECHO5', 'Android') if m in found), 'none')
 
 
 def wait_mode(want, how, late, minutes=5, sysfs=USB_SYSFS, clock=time.time, sleep=time.sleep):
@@ -561,7 +554,8 @@ def value(out, key):
 def fastboot(fb, serial, *args, timeout=600):
     # Never these: they can leave the unit unable to start, or relock it with TECHO5 on it.
     bad = ' '.join(args)
-    if re.search(r'\b(at-lock-vboot|flashing lock|erase|format)\b', bad) or (args[:1] == ('flash',) and args[1] not in
+    words = ' '.join(args[:2] if args[:1] == ('flash',) else args)  # not the file's name
+    if re.search(r'\b(at-lock-vboot|flashing lock|erase|format)\b', words) or (args[:1] == ('flash',) and args[1] not in
                                                                               ('boot_a', 'system_a', 'userdata')):
         fail('refusing to run fastboot %s' % bad)
     r = subprocess.run(tool(fb) + ['-s', serial] + list(args), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
