@@ -4,8 +4,8 @@ TECHO5 on the Lenovo Smart Display 8 with the Show build, on the mainline kernel
 (`lk2nd/`) starts from the store. echod reads the board from the device tree (`layout.Amber`) and drives
 it with the ThinkSmart View's hooks where the hardware is the same.
 
-Status: one unit, used daily. There is no installer yet; the steps below build and flash an image by
-hand.
+Status: one unit, used daily. `tools/install-amber.py` installs from Lenovo's software
+([install-amber.md](../../../docs/install-amber.md)); the steps below build and flash an image by hand.
 
 ## How it boots
 

@@ -67,6 +67,12 @@ Linux kernel for the Lenovo ThinkSmart View, tools/linux/thinksmart/kernel
   tree, is TECHO5's own, GPL-2.0-only OR BSD-3-Clause like the file it changes; patches/0006, the
   video decoder's interrupt, is TECHO5's own, GPL-2.0-only like the file it changes.
 
+The Lenovo Smart Display 8's installer, tools/install-amber.py
+  Its backup, unlock and slot checks follow lenovo-display-ha-kiosk by Tristyn Russelo
+  (https://github.com/TRusselo/lenovo-display-ha-kiosk), MIT License; the notice is at the end of the file.
+  The EDL loader and Lenovo's unlock tool are not in this repository: the installer downloads them from where
+  that project takes them and checks them by sha256.
+
 Linux kernel for the Lenovo Smart Display 8, tools/linux/amber/kernel
   The ThinkSmart View's kernel above, with its drivers and patches, built with this board's options
   (amber.config), its device tree (src/apq8053-lenovo-sd-8501f.dts, which includes the ThinkSmart View's;
