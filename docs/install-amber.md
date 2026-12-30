@@ -32,8 +32,8 @@ no portrait layout: TECHO5 draws it landscape, with the speaker on the left.
 ## Step 1: Get the tools
 
 Get this repository, and run every command on this page from inside it. The program and the root filesystem
-come from [techo5](https://github.com/HuskerMinion/techo5). Its releases don't know the Smart Display 8 yet,
-so build with a checkout of its main branch, which does, and name it in `TECHO5_TREE`:
+come from [techo5](https://github.com/HuskerMinion/techo5). It knows the Smart Display 8 from v1.6.92 on.
+Build with a checkout of its main branch, and name it in `TECHO5_TREE`:
 
 ```
 git clone https://github.com/HuskerMinion/techo5-lenovo
