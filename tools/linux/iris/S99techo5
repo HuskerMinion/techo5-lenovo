@@ -1,0 +1,359 @@
+#!/bin/sh
+# techo5 init script for the Lenovo Smart Clock Essential (Iris)
+# Stops Alexa services and starts echod.
+
+# Started over adb, the umask is 0, and what echod creates would be writable by everybody.
+umask 022
+
+ECHOD=/rom/echod
+PIDFILE=/var/run/echod.pid
+# Where echod looks for its log, for the diagnostics on its setup page. The same as on an Echo Dot.
+LOG=/data/techo5-linux/echod.log
+# BlueZ and bluez-alsa, newer than the clock's own (build-inputs-alpine.sh).
+BT=/rom/usr/lib/techo5-bt
+
+# Services to stop: Alexa and all related daemons.
+# S47btmanagerd's Bluetooth manager crashes without them, is started again every second, and turns the Bluetooth
+# controller off each time.
+ALEXA_SERVICES="S48avs S47btmanagerd S47kvs S47eventmgr S47ffstestserver S38aipc S81spotify"
+
+# Lenovo's updater, the program it installs an update with, and Amazon's Wi-Fi setup, which has no "stop". At boot
+# they would start before this script does.
+BLOCKED="tonly_ota swupdate ffs_test_server"
+
+# Removed from the overlay only: /rom keeps them, and they are back once reset-iris.sh has cleared the overlay.
+block_updates() {
+    grep -q "^overlayfs[^ ]* / overlay " /proc/mounts || return 0
+    for f in $BLOCKED; do
+        [ ! -e /rom/usr/bin/$f ] || rm -f /usr/bin/$f
+    done
+}
+
+stop_alexa() {
+    block_updates
+    for svc in $ALEXA_SERVICES; do
+        [ -x /etc/init.d/$svc ] && /etc/init.d/$svc stop >/dev/null 2>&1
+    done
+    kill_alexa
+}
+
+kill_alexa() {
+    killall -q SampleApp avs_moniter.sh ace_eventmgr initDB 2>/dev/null
+    killall -q lightDaemon ledmngr lpsensor gsensor 2>/dev/null
+    # Tonly/Lenovo daemons that fight echod for buttons, display, amp and CPU:
+    killall -q tonly_button tonly_program tonly_base tonly_ota 2>/dev/null
+    killall -q ledscreen MRMApp intercom tl_miniplayer ffsd_test 2>/dev/null
+    killall -q ffsd-check.sh ffs_test_server swupdate wifisvc 2>/dev/null
+    killall -q bt_moniter.sh btmanagerd bluezbled 2>/dev/null
+    sleep 1
+    # Force-kill anything that ignored SIGTERM.
+    killall -9 -q MRMApp wifisvc bt_moniter.sh btmanagerd bluezbled 2>/dev/null
+}
+
+# At boot the stock tonlymain_Lv1.sh starts them one after the other in the background, some only after this
+# script has run. So they are looked for again until it is long done.
+keep_alexa_off() {
+    i=0
+    while [ $i -lt 45 ]; do
+        if pidof SampleApp avs_moniter.sh ledscreen ledmngr lpsensor gsensor tonly_button tonly_program \
+            tonly_base tonly_ota MRMApp intercom tl_miniplayer ffsd-check.sh wifisvc bt_moniter.sh btmanagerd >/dev/null; then
+            kill_alexa
+        fi
+        one_dhcp_client
+        sleep 2
+        i=$((i + 1))
+    done
+    # Only now: tonlymain_Lv1.sh waits for them, and sets up a few other things in between. It never ends by itself.
+    for pid in $(ps | grep "[t]onlymain_Lv1.sh" | awk '{print $1}'); do
+        kill $pid 2>/dev/null
+    done
+    killall -q StateMach cm_acfg tl_acfg eipcd
+}
+
+# The stock wifisvc and S41dhcpcd start dhcpcd, which the router gives another address than udhcpc. Whichever
+# came first decided at each boot which one the clock had, or it had both, and Home Assistant, which remembers
+# one, lost the clock. So only udhcpc is left, which echod uses too.
+one_dhcp_client() {
+    pidof dhcpcd >/dev/null || return 0
+    killall -q dhcpcd
+    # Its address stays behind (persistent in dhcpcd.conf), with the route: all of it goes, and udhcpc asks anew.
+    pid=$(pidof udhcpc) && kill $pid 2>/dev/null
+    sleep 1
+    ip -4 addr flush dev wlan0
+    [ -z "$pid" ] || start_udhcpc
+}
+
+# The pid file is where echod looks for the client.
+start_udhcpc() {
+    udhcpc -i wlan0 -b -R -t 10 -p /run/udhcpc.pid -s /usr/share/udhcpc/default.script >/dev/null 2>&1 &
+}
+
+setup_wifi() {
+    if [ ! -d /run/wpa ]; then
+        mkdir -p /run/wpa
+    fi
+    # Even while the socket is not there yet: at boot this script can be faster than wpa_supplicant. Without the
+    # link echod takes the clock to be offline, and offers Wi-Fi setup over Bluetooth, the LEDs pulsing teal.
+    if [ ! -S /run/wpa/wlan0 ]; then
+        ln -sf /var/run/wpa_supplicant/wlan0 /run/wpa/wlan0
+    fi
+    # Stopping wifisvc leaves nobody to ask for an address. With no network saved, echod starts a client
+    # itself once it has joined one.
+    if grep -q '^[[:space:]]*network=' /etc/wpa_supplicant.conf 2>/dev/null; then
+        one_dhcp_client
+        if ! pidof udhcpc >/dev/null 2>&1; then
+            start_udhcpc
+        fi
+    fi
+}
+
+setup_bluetooth() {
+    [ -x $BT/bluetoothd ] && [ -x $BT/bluealsa ] || return 0
+    # D-Bus policy for bluealsa
+    if ! cmp -s /rom/etc/bluealsa-dbus.conf /etc/dbus-1/system.d/bluealsa.conf; then
+        cp /rom/etc/bluealsa-dbus.conf /etc/dbus-1/system.d/bluealsa.conf
+        kill -HUP $(pidof dbus-daemon) 2>/dev/null
+    fi
+    start-stop-daemon -S -q -b -m -p /run/techo5-bluetooth.pid -a /bin/sh -- /rom/etc/init.d/S99techo5 start-bluetooth
+}
+
+# Phones play to the clock, and the clock to speakers and headphones, once Home Assistant's Bluetooth switches
+# let them. Not before there is a controller: at boot its firmware is still loading when this script runs.
+start_bluetooth() {
+    i=0
+    until [ -e /sys/class/bluetooth/hci0 ]; do
+        [ $i -lt 60 ] || exit 1
+        sleep 1
+        i=$((i + 1))
+    done
+    # S44bluetooth has started the clock's own by now.
+    killall -q bluetoothd bluealsa
+    sleep 1
+    $BT/bluetoothd -n -f /rom/etc/bluetooth-main.conf --noplugin=network,sap >/dev/null 2>&1 &
+    sleep 2
+    mkdir -p /usr/var/lib/bluealsa
+    exec $BT/bluealsa -p a2dp-source -p a2dp-sink >/dev/null 2>&1
+}
+
+setup_ssh() {
+    # dropbearmulti provides dropbear + dropbearkey in one binary
+    if [ -f /rom/usr/sbin/dropbearmulti ]; then
+        ln -sf /rom/usr/sbin/dropbearmulti /usr/sbin/dropbearmulti
+        ln -sf /rom/usr/sbin/dropbearmulti /usr/sbin/dropbear
+        ln -sf /rom/usr/sbin/dropbearmulti /usr/sbin/dropbearkey
+    fi
+    # Slot marker: tells echod this is a slot boot where SSH is available
+    mkdir -p /run/techo5
+    touch /run/techo5/slot
+    # Host keys directory on persistent storage
+    mkdir -p /data/techo5-linux/dropbear
+    chmod 700 /data/techo5-linux/dropbear
+    ln -sf /data/techo5-linux/dropbear /etc/dropbear 2>/dev/null
+    # Pre-generate host keys so dropbear starts without delay
+    for kt in rsa ecdsa ed25519; do
+        kf="/data/techo5-linux/dropbear/dropbear_${kt}_host_key"
+        [ -f "$kf" ] || dropbearkey -t $kt -f "$kf" >/dev/null 2>&1
+    done
+    # SSH keys directory and symlink so dropbear finds authorized_keys
+    mkdir -p /data/misc/echolocal/ssh
+    chmod 700 /data/misc/echolocal/ssh
+    mkdir -p /root
+    ln -sfn /data/misc/echolocal/ssh /root/.ssh
+}
+
+setup_airplay() {
+    # avahi user and group (needed by avahi-daemon to drop root privileges)
+    if ! grep -q "^avahi:" /etc/passwd 2>/dev/null; then
+        echo "avahi:x:498:498:Avahi mDNS daemon:/var/run/avahi-daemon:/bin/false" >> /etc/passwd
+        echo "avahi:x:498:" >> /etc/group
+    fi
+    # Symlinks so echod finds the binaries at the standard paths
+    [ -f /rom/usr/sbin/avahi-daemon ] && ln -sf /rom/usr/sbin/avahi-daemon /usr/sbin/avahi-daemon
+    mkdir -p /usr/local/bin
+    [ -f /rom/usr/local/bin/techo5-shairport-sync ] && ln -sf /rom/usr/local/bin/techo5-shairport-sync /usr/local/bin/techo5-shairport-sync
+    [ -f /rom/usr/local/bin/techo5-nqptp ] && ln -sf /rom/usr/local/bin/techo5-nqptp /usr/local/bin/techo5-nqptp
+    for lib in /rom/usr/lib/airplay/*.so*; do
+        [ -f "$lib" ] && ln -sf "$lib" "/usr/lib/$(basename "$lib")"
+    done
+    # D-Bus policy for avahi
+    if [ ! -f /etc/dbus-1/system.d/avahi-dbus.conf ] && [ -f /rom/etc/avahi-dbus.conf ]; then
+        cp /rom/etc/avahi-dbus.conf /etc/dbus-1/system.d/avahi-dbus.conf
+        kill -HUP $(pidof dbus-daemon) 2>/dev/null
+    fi
+    mkdir -p /etc/avahi/services /run/avahi-daemon
+    chown avahi:avahi /run/avahi-daemon 2>/dev/null
+    # streaming user (shairport-sync drops privileges to this)
+    if ! grep -q "^streaming:" /etc/passwd 2>/dev/null; then
+        echo "streaming:x:497:497:Streaming daemon:/tmp:/bin/false" >> /etc/passwd
+        echo "streaming:x:497:" >> /etc/group
+    fi
+    # inet group (Android kernels gate network access on it)
+    if ! grep -q "^inet:" /etc/group 2>/dev/null; then
+        echo "inet:x:3003:streaming" >> /etc/group
+    fi
+}
+
+# Started over adb, as after an install, this script runs with umask 0, so what it made was open to all. Whoever got
+# into a service without root's rights, such as AirPlay's, could put their own SSH keys in place of the owner's.
+protect_state() {
+    mkdir -p /data/misc/echolocal /data/techo5-linux
+    chmod 755 /data/misc /data/misc/echolocal /data/techo5-linux
+}
+
+# The installers used to write the name to /data/misc/techo5, where echod does not look on this clock. The key
+# there was never used either, and is not taken over: Home Assistant has set one of its own since.
+setup_name() {
+    old=/data/misc/techo5/name
+    new=/data/misc/echolocal/name
+    [ -s "$old" ] && [ ! -e "$new" ] || return 0
+    mkdir -p "${new%/*}"
+    cp "$old" "$new.new" && mv "$new.new" "$new" || rm -f "$new.new"
+}
+
+# The wake word models that were installed with echod, any this clock does not have yet. Nothing there is
+# replaced, and a word the owner removed or replaced on the setup page (<id>.removed) stays gone.
+setup_models() {
+    dst=/data/misc/echolocal/models
+    mkdir -p "$dst"
+    for f in /rom/usr/share/techo5/models/*; do
+        [ -f "$f" ] || continue
+        base=${f##*/}
+        [ -e "$dst/$base" ] && continue
+        [ -e "$dst/${base%.*}.removed" ] && continue
+        # In one step, so that a full /data or a power cut leaves no half model behind.
+        cp "$f" "$dst/.$base.new" && mv "$dst/.$base.new" "$dst/$base" || rm -f "$dst/.$base.new"
+    done
+}
+
+# echod with its log, in place of this script. watchdog.sh starts it this way too, and keeps the log short.
+run_echod() {
+    mkdir -p "${LOG%/*}"
+    # Root's alone: it names networks, addresses and devices. Without room for it echod runs all the same.
+    (umask 077; : >> "$LOG") 2>/dev/null || LOG=/dev/null
+    exec $ECHOD run >> "$LOG" 2>&1
+}
+
+sync_ntp() {
+    NTPSERVERS=""
+    [ -r /etc/default/ntpd ] && . /etc/default/ntpd
+    [ -z "$NTPSERVERS" ] && NTPSERVERS="0.pool.ntp.org 1.pool.ntp.org"
+    # Until it works: Wi-Fi may come up late, or be set up only later. Nothing else sets the time, since
+    # the stock ntpdate.sh waits for the clock to be registered with Alexa.
+    # With ntpd running, after a restart, the time is kept already, and ntpdate would fail for ever.
+    if ! pidof ntpd >/dev/null; then
+        until ntpdate -b -t 2 $NTPSERVERS >/dev/null 2>&1; do
+            sleep 5
+        done
+        # echod sets the clock too, from Home Assistant, until this file is there. When both do at once, the
+        # difference is added twice, hours after a boot: so once more, now that echod leaves it alone.
+        mkdir -p /run/techo5
+        touch /run/techo5/ntp-set
+        until ntpdate -b -t 2 $NTPSERVERS >/dev/null 2>&1; do
+            sleep 5
+        done
+    fi
+    # On a network now, so the stock setup hotspot's DHCP server on this same interface has to go. Not
+    # earlier: at boot it comes up only after this script has started. echod's own hotspot is left alone.
+    for pid in $(ps | grep "[d]nsmasq.*--dhcp-range=192.168.2.50" | awk '{print $1}'); do
+        kill $pid 2>/dev/null
+    done
+    # As ntpdate.sh does then: the date the next boot starts from, and the daemon that keeps the time.
+    date +%Y-%m-%d > /etc/last_date
+    # Its servers go on the command line: the clock has no ntp.conf.
+    start-stop-daemon -S -q -x /usr/sbin/ntpd -- $NTPSERVERS >/dev/null 2>&1
+}
+
+start() {
+    echo "techo5: stopping Alexa services..."
+    stop_alexa
+    start-stop-daemon -S -q -b -m -p /run/techo5-alexa.pid -a /bin/sh -- /rom/etc/init.d/S99techo5 keep-alexa-off
+
+    protect_state
+
+    echo "techo5: disabling unused Ethernet..."
+    ifconfig eth0 down 2>/dev/null
+
+    echo "techo5: setting up WiFi..."
+    setup_wifi
+
+    echo "techo5: syncing time..."
+    # A daemon of its own: a child would end with the adb connection it was started over.
+    start-stop-daemon -S -q -b -m -p /run/techo5-ntp.pid -a /bin/sh -- /rom/etc/init.d/S99techo5 sync-ntp
+
+    echo "techo5: starting Bluetooth audio..."
+    setup_bluetooth
+
+    echo "techo5: setting up SSH..."
+    setup_ssh
+
+    echo "techo5: setting up AirPlay..."
+    setup_airplay
+
+    setup_name
+
+    echo "techo5: setting up wake words..."
+    setup_models
+
+    echo "techo5: starting echod..."
+    start-stop-daemon -S -b -m -p $PIDFILE -a /bin/sh -- /rom/etc/init.d/S99techo5 run-echod
+    echo "techo5: started (pid $(cat $PIDFILE 2>/dev/null))"
+
+    echo "techo5: starting watchdog..."
+    start-stop-daemon -S -b -x /rom/watchdog.sh -a /bin/sh -- /rom/watchdog.sh
+}
+
+stop() {
+    echo "techo5: stopping watchdog..."
+    for pid in $(ps | grep "watchdog.sh" | grep -v grep | awk '{print $1}'); do
+        kill $pid 2>/dev/null
+    done
+    # The helpers as well: they hold this script open, and /rom could not go back to read-only once it is replaced.
+    for pid in $(ps | grep -E "S99techo5 (keep-alexa-off|sync-ntp|start-bluetooth)" | grep -v grep | awk '{print $1}'); do
+        kill $pid 2>/dev/null
+    done
+    [ ! -x $BT/bluetoothd ] || killall -q bluetoothd bluealsa
+    echo "techo5: stopping echod..."
+    if [ -f $PIDFILE ]; then
+        kill $(cat $PIDFILE) 2>/dev/null
+    fi
+    for pid in $(ps | grep "echod run" | grep -v grep | awk '{print $1}'); do
+        kill $pid 2>/dev/null
+    done
+    # Until it has let go of its file: replaced while open, it keeps /rom from going back to read-only.
+    for i in 1 2 3 4 5 6 7 8; do
+        pidof echod >/dev/null || break
+        sleep 1
+    done
+    killall -9 -q echod 2>/dev/null
+    rm -f $PIDFILE
+}
+
+case "$1" in
+    start)
+        start
+        ;;
+    stop)
+        stop
+        ;;
+    restart)
+        stop
+        sleep 1
+        start
+        ;;
+    run-echod)
+        run_echod
+        ;;
+    sync-ntp)
+        sync_ntp
+        ;;
+    keep-alexa-off)
+        keep_alexa_off
+        ;;
+    start-bluetooth)
+        start_bluetooth
+        ;;
+    *)
+        echo "Usage: $0 {start|stop|restart}"
+        exit 1
+        ;;
+esac
