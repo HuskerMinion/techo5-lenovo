@@ -1,0 +1,75 @@
+The touchscreen's first read is given up on after 0.2 s instead of 2 s, and the third is the last.
+
+In some boots the first read of the View's touchscreen is lost: the QUP controller itself holds the
+clock low (I2C_STATUS 0x411a700, clock state "forced low") with the tags still in its FIFO. A longer
+wait after the reset doesn't help (600 ms: 2 of 4 lost), and it is not the chip: on a running unit
+1,500 such reads and 14 reconnects of the driver, reset included, lost none. The second read works. So
+the first try is short, and i2c-qup now takes its timeout from the adapter. It sets that to the 2 s it
+always had, so nothing changes for the other devices on its buses.
+
+edt-ft5x06 read again after a timeout without end, so a dead touchscreen or a stuck bus held the boot
+up for ever. Now it tries three times, for 0.2, 2 and 2.3 s, and then its probe fails: the device
+starts without touch. The timeout is the whole bus's while it does, but the touchscreen is the only
+device on that bus of the View.
+
+Only edt-ft5x06 asks for other timeouts, and only when it identifies its chip: on the APQ8053 boards
+that is the View with the FT8201. The Smart Display 8 has a Himax, which has a driver of its own.
+
+diff --git a/drivers/i2c/busses/i2c-qup.c b/drivers/i2c/busses/i2c-qup.c
+--- a/drivers/i2c/busses/i2c-qup.c
++++ b/drivers/i2c/busses/i2c-qup.c
+@@ -1102,7 +1102,7 @@ static void qup_i2c_set_timeout(struct qup_i2c_dev *qup, struct i2c_msg msgs[],
+ 	for (idx = 0; idx < num; idx++)
+ 		len += msgs[idx].len;
+ 
+-	qup->xfer_timeout = TOUT_MIN * HZ +
++	qup->xfer_timeout = qup->adap.timeout +
+ 		usecs_to_jiffies(len * qup->one_byte_t);
+ }
+ 
+@@ -1933,6 +1933,7 @@ nodma:
+ 		qup->out_blk_sz, qup->out_fifo_sz);
+ 
+ 	i2c_set_adapdata(&qup->adap, qup);
++	qup->adap.timeout = TOUT_MIN * HZ;
+ 	qup->adap.dev.parent = qup->dev;
+ 	qup->adap.dev.of_node = pdev->dev.of_node;
+ 	qup->is_last = true;
+diff --git a/drivers/input/touchscreen/edt-ft5x06.c b/drivers/input/touchscreen/edt-ft5x06.c
+--- a/drivers/input/touchscreen/edt-ft5x06.c
++++ b/drivers/input/touchscreen/edt-ft5x06.c
+@@ -835,15 +835,31 @@ static int edt_ft5x06_ts_identify(struct i2c_client *client,
+ 	int error;
+ 	char *model_name = tsdata->name;
+ 	char *fw_version = tsdata->fw_version;
++	static const unsigned int timeouts_ms[] = { 200, 2000, 2300 };
++	int timeout = client->adapter->timeout;
++	int try;
+ 
+ 	/* see what we find if we assume it is a M06 *
+ 	 * if we get less than EDT_NAME_LEN, we don't want
+ 	 * to have garbage in there
+ 	 */
+ 	memset(rdbuf, 0, sizeof(rdbuf));
+-identify:	error = regmap_bulk_read(tsdata->regmap, 0xBB, rdbuf, EDT_NAME_LEN - 1);
+-	if (error == -ETIMEDOUT)
+-		goto identify;
++
++	/*
++	 * The bus can lose its very first read after a boot, and the root file
++	 * system may be waiting for this probe. The read takes 3 ms, so the first
++	 * try is given up on early. After the last one the probe fails, so that a
++	 * dead touchscreen or a stuck bus can't hold the boot up for ever.
++	 * The timeout is the whole bus's, but the touchscreen is alone on it.
++	 */
++	for (try = 0; try < ARRAY_SIZE(timeouts_ms); try++) {
++		client->adapter->timeout = msecs_to_jiffies(timeouts_ms[try]);
++		error = regmap_bulk_read(tsdata->regmap, 0xBB, rdbuf,
++					 EDT_NAME_LEN - 1);
++		if (error != -ETIMEDOUT)
++			break;
++	}
++	client->adapter->timeout = timeout;
+ 
+ 	if(error)
+ 		return error;

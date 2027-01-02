@@ -44,8 +44,9 @@ export CROSS_COMPILE_COMPAT=${CROSS_COMPILE_COMPAT:-arm-linux-gnueabihf-}
 export KBUILD_BUILD_USER=techo5 KBUILD_BUILD_HOST=amber-build
 # Fixed, so a build is reproducible, but it is what `uname -v` says: bump it whenever the kernel
 # changes (a patch, the config, the base tree, the ThinkSmart's part of it). 2026-12-25 12:00 was the
-# first built from here; 2026-12-30 12:00 the I2C bus's timeout (the ThinkSmart's patches/0007).
-export KBUILD_BUILD_TIMESTAMP="2026-12-30 12:00:00 UTC" KBUILD_BUILD_VERSION=1
+# first built from here; 2026-12-30 12:00 the I2C bus's timeout (the ThinkSmart's patches/0007);
+# 2027-01-02 15:00 the ThinkSmart's patches/0008, whose touchscreen driver doesn't run here.
+export KBUILD_BUILD_TIMESTAMP="2027-01-02 15:00:00 UTC" KBUILD_BUILD_VERSION=1
 export LC_ALL=C TZ=UTC
 MAKE="make -s LOCALVERSION="
 
