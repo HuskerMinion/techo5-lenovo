@@ -8,6 +8,7 @@ Lenovo files: the stock partitions are made here with the layout the real ones h
     python3 tools/test_install_sparrow.py
 """
 import glob
+import gzip
 import hashlib
 import importlib.util
 import contextlib
@@ -191,8 +192,65 @@ class DaHandler:
 FAKE_MAIN = 'class ArgHandler:\n    def __init__(self, args, config):\n        pass\n'
 
 
-@unittest.skipUnless(MKE2FS, 'needs mke2fs')
-class Install(unittest.TestCase):
+VERMAGIC = b'4.4.95+ SMP preempt mod_unload aarch64'
+BANNER = 'Linux version 4.4.95+ (android-build@host) (gcc version 4.9.x 20150123 (prerelease) (GCC) ) #1 SMP PREEMPT %s\n'
+
+
+def crcs(seed):
+    """The symbol versions of one made-up kernel."""
+    return {'sym_%04d' % i: struct.unpack('<I', hashlib.md5(b'%d %d' % (seed, i)).digest()[:4])[0]
+            for i in range(1200)}
+
+
+def boot(versions, built=''):
+    """A boot image whose arm64 kernel, built then, exports versions, with the tables kernel-info.py reads."""
+    start, at = 0xffffff8008080000, 4096
+    names = sorted(versions)
+    strings, where = bytearray(b'\0'), []
+    for n in names:
+        where.append(len(strings))
+        strings += n.encode() + b'\0'
+    strings += bytes(-len(strings) % 8)
+    text = at + len(names) * 24
+    img = bytearray(at) + bytes(len(names) * 16) + b''.join(struct.pack('<Q', versions[n]) for n in names) + strings
+    img[56:60] = b'ARMd'
+    for i, w in enumerate(where):
+        img += struct.pack('<QQQ', start + at + 16 * i, 0x403, start + 64)
+        img += struct.pack('<QQQ', start + at + 16 * i + 8, 0x403, start + text + w)
+    if built:
+        img += (BANNER % built).encode()
+    img += b'IKCFG_ST' + gzip.compress(b'CONFIG_ARM64=y\n')
+    head = bytearray(2048)
+    head[:8] = b'ANDROID!'
+    struct.pack_into('<I', head, 36, 2048)
+    return bytes(head) + gzip.compress(bytes(img), mtime=0)
+
+
+def module(versions, names, pad=0):
+    """An arm64 module that imports names at versions, as far as check-modules.py reads one."""
+    strtab, symtab = bytearray(b'\0'), bytearray(24)
+    for n in names:
+        symtab += struct.pack('<IBBHQQ', len(strtab), 0x10, 0, 0, 0, 0)
+        strtab += n.encode() + b'\0'
+    secs = [('', b''), ('.modinfo', b'vermagic=' + VERMAGIC + b' \0'),
+            ('__versions', b''.join(struct.pack('<Q56s', versions[n], n.encode()) for n in names)),
+            ('.strtab', bytes(strtab)), ('.symtab', bytes(symtab)), ('.data', os.urandom(pad))]
+    shstr = b''.join(n.encode() + b'\0' for n, _ in secs) + b'.shstrtab\0'
+    secs.append(('.shstrtab', shstr))
+    body, heads, name = bytearray(64), b'', 0
+    for n, data in secs:
+        heads += struct.pack('<IIQQQQIIQQ', name, 1 if n else 0, 0, 0, len(body), len(data), 0, 0, 1, 0)
+        name += len(n) + 1
+        body += data
+    body[:6] = b'\x7fELF\x02\x01'
+    struct.pack_into('<Q', body, 0x28, len(body))
+    struct.pack_into('<HHH', body, 0x3a, 64, len(secs), len(secs) - 1)
+    return bytes(body) + heads
+
+
+class Clock(unittest.TestCase):
+    """A clock on the stand-in, with what its stock partitions have to hold."""
+
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         t = self.tmp
@@ -266,6 +324,9 @@ class Install(unittest.TestCase):
         with open(os.environ['FAKE_LOG']) as f:
             return [ln.split() for ln in f if ln.startswith('wo ')]
 
+
+@unittest.skipUnless(MKE2FS, 'needs mke2fs')
+class Install(Clock):
     def test_an_install_writes_vbmeta_the_store_the_archive_and_slot_a(self):
         before = {n: self.part(n) for n in ('boot_a', 'oem_a', 'seccfg', 'vendor_a')}
         self.run_install('--name', 'Kitchen')
@@ -549,6 +610,136 @@ class Install(unittest.TestCase):
         with self.assertRaises(Exception) as e:
             self.run_install('--name', 'Kitchen')
         self.assertIn('-u none', str(e.exception))
+
+
+NOV, DEC, OCT = 'Wed Nov 18 20:44:19 UTC 2020', 'Sun Dec 13 06:40:10 UTC 2020', 'Tue Oct 5 18:35:18 UTC 2021'
+OTHER = 'Mon Mar 1 10:00:00 UTC 2021'
+
+
+@unittest.skipUnless(MKE2FS, 'needs mke2fs')
+class Bluetooth(Clock):
+    """The image's Bluetooth modules against the kernel in the clock's own boot_a. Whatever comes out, the install
+    goes on. The versions are those of Lenovo's own kernels, and enough made-up ones for a whole table."""
+
+    @staticmethod
+    def stock_versions(name):
+        with open(os.path.join(HERE, 'linux', 'sparrow', 'bt-modules', 'stock-symvers-%s.txt' % name)) as f:
+            return {sym: int(crc, 16) for crc, sym in (line.split() for line in f)}
+
+    def setUp(self):
+        super().setUp()
+        self.kernels = {n: self.stock_versions(n) for n in ins.BT_SETS}
+        self.mods = {n: [module(v, sorted(v))] * 3 for n, v in self.kernels.items()}
+
+    def clock(self, versions, built, drivers=None):
+        """A clock with this kernel in boot_a, and drivers of its own that were built for it."""
+        versions = dict(crcs(1), **versions)
+        self.bt = module(versions, ['sym_0002'])
+        system = ext4(self.tmp, 'bt-system', {ins.KO: module(drivers or versions, ['sym_0001']), ins.BT_KO: self.bt},
+                      size=8 * MiB)
+        image = boot(versions, built)
+        self.assertLessEqual(len(image), dict(LAYOUT)['boot_a'])
+        with open(self.emmc, 'r+b') as f:
+            for name, data in (('boot_a', image), ('system_a', system)):
+                f.seek(self.at[name] * SECTOR)
+                f.write(data)
+
+    def image(self, sets):
+        files = {'/init': b'#!/bin/busybox.static sh\n', '/.techo5-store': b'board=sparrow\n',
+                 '/lenovo/modules/.keep': b''}
+        for s, mods in sets.items():
+            files.update({ins.BT_DIR % s + n: m for n, m in zip(ins.BT_MODULES, mods)})
+        with open(self.store, 'wb') as f:
+            f.write(ext4(self.tmp, 'bt-store', files, label='techo5-store', size=2 * MiB))
+
+    def installed(self, want):
+        """What the installer said; the clock was installed, with want as the set written down."""
+        out = self.run_install('--name', 'Kitchen')
+        self.assertIn('DONE: TECHO5 is installed.', out)
+        with tarfile.open(fileobj=io.BytesIO(self.part('userdata')), mode='r:') as t:
+            got = {m.name: t.extractfile(m).read() for m in t if m.isfile()}
+        self.assertEqual(got['lenovo/modules/btmtksdio.ko'], self.bt)
+        self.assertEqual(got.get('lenovo/modules/bt-set'), want and want.encode() + b'\n')
+        return out
+
+    def picked(self, built, said):
+        """The set device.conf takes on a kernel built then, with said in bt-set."""
+        conf = rd(os.path.join(HERE, 'linux/sparrow/overlay/etc/techo5/device.conf'), 'r')
+        self.assertIn('/store/lenovo/modules/bt-set', conf)
+        note, version = os.path.join(self.tmp, 'bt-set'), os.path.join(self.tmp, 'version')
+        for path, text in ((note, said and said + '\n'), (version, BANNER % built)):
+            if text:
+                with open(path, 'w') as f:
+                    f.write(text)
+            elif os.path.exists(path):
+                os.remove(path)
+        r = subprocess.run(['/bin/sh', '-ec', conf.replace('/store/lenovo/modules/bt-set', note) + '\necho $T5_MODULES'],
+                           env=dict(os.environ, T5_PROC_VERSION=version), check=True, stdout=subprocess.PIPE)
+        return os.path.basename(r.stdout.decode().strip())
+
+    def test_each_known_kernel_and_an_unknown_one_that_fits(self):
+        self.image(self.mods)
+        for built, want in ((NOV, '2020'), (DEC, '2020'), (OCT, '2021'), (OTHER, '2020'), (OTHER, '2021')):
+            with self.subTest(built, set=want):
+                shutil.rmtree(os.path.join(self.tmp, 'backups'), ignore_errors=True)
+                self.clock(self.kernels[want], built)
+                self.assertIn("the image's %s Bluetooth modules fit this clock's kernel" % want, self.installed(want))
+                self.assertEqual(self.picked(built, want), want)
+
+    def test_a_kernel_none_fits(self):
+        self.image(self.mods)
+        self.clock({s: c ^ 1 for s, c in self.kernels['2020'].items()}, OTHER)
+        out = self.installed(None)
+        self.assertIn('everything but Bluetooth will work', out)
+        self.assertIn('the kernel was built: ' + OTHER, out)
+        self.assertEqual(self.picked(OTHER, None), 'unknown-kernel')
+
+    def test_a_set_with_a_module_missing_does_not_fit(self):
+        self.image({'2020': self.mods['2020'][:2]})
+        self.clock(self.kernels['2020'], DEC)
+        self.assertIn('everything but Bluetooth will work', self.installed(None))
+
+    def test_an_image_without_modules(self):
+        self.clock(self.kernels['2020'], DEC)
+        self.assertIn('the image has no Bluetooth modules', self.installed(None))
+
+    def test_a_boot_image_it_cannot_read(self):
+        self.image(self.mods)
+        for data in (b'ANDROID!' + bytes(4096), bytes(4096)):
+            with self.subTest(data[:8]):
+                shutil.rmtree(os.path.join(self.tmp, 'backups'), ignore_errors=True)
+                self.clock(self.kernels['2020'], DEC)
+                with open(self.emmc, 'r+b') as f:
+                    f.seek(self.at['boot_a'] * SECTOR)
+                    f.write(data)
+                self.assertIn("could not check the image's Bluetooth modules", self.installed(None))
+
+    def test_drivers_of_another_kernel_say_the_versions_are_not_to_be_trusted(self):
+        self.image(self.mods)
+        self.clock(self.kernels['2020'], DEC, drivers=crcs(2))
+        self.assertIn('was not built for this kernel', self.installed(None))
+
+    def test_the_init_copies_the_set_written_down(self):
+        src = rd(os.path.join(HERE, 'linux/sparrow/init'), 'r')
+        start = src.index('if mkdir -p /lenovo/modules && ')
+        copy = src[start + 3:src.index('; then', start)]
+        for said in ('2021\n', None):
+            with self.subTest(said), tempfile.TemporaryDirectory() as d:
+                pending, lenovo = os.path.join(d, 'pending'), os.path.join(d, 'lenovo')
+                os.makedirs(os.path.join(pending, 'modules'))
+                for n in ('amp_init.bin', 'silence.wav', 'modules/btmtksdio.ko') + (('modules/bt-set',) if said else ()):
+                    with open(os.path.join(pending, n), 'w') as f:
+                        f.write(said or 'x')
+                subprocess.run(['/bin/sh', '-c', copy.replace('/lenovo', lenovo)], env=dict(os.environ, PENDING=pending),
+                               check=True)
+                self.assertTrue(os.path.exists(os.path.join(lenovo, 'modules', 'btmtksdio.ko')))
+                got = os.path.join(lenovo, 'modules', 'bt-set')
+                self.assertEqual(rd(got, 'r') if os.path.exists(got) else None, said)
+
+    def test_the_date_wins_over_a_set_written_down(self):
+        self.assertEqual(self.picked(OCT, '2020'), '2021')
+        self.assertEqual(self.picked(DEC, '2021'), '2020')
+        self.assertEqual(self.picked(OTHER, '../x'), 'unknown-kernel')
 
 
 class ReconnectDeadline(unittest.TestCase):

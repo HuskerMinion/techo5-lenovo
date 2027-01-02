@@ -173,8 +173,9 @@ tools/linux/sparrow/build-bt-modules.sh
 ```
 
 It builds two sets of modules, for Lenovo's three known kernels, from Nov and Dec 2020 and Oct 2021. The clock picks
-its own at every start. The build then picks them up from `build/sparrow-bt-modules`. Without them the clock runs without Bluetooth. A
-clock installed by an older copy of the installer lacks a driver too, and needs
+its own at every start. The build then picks them up from `build/sparrow-bt-modules`. Without them the clock runs without Bluetooth.
+The installer also checks them against your clock's own kernel. If none fits, it tells you: everything but Bluetooth
+still works then. A clock installed by an older copy of the installer lacks a driver too, and needs
 [installing again](#installing-again).
 
 Bluetooth Secure Connections is always off on the clock, and there is no switch for it. With it on, a Pixel and
