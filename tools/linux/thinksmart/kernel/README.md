@@ -87,3 +87,4 @@ theirs later, when they are first used.
 | `patches/0005` | written for TECHO5 from the stock Lenovo device tree's camera node; GPL-2.0-only OR BSD-3-Clause (the file it changes is BSD-3-Clause) | the front camera, its rails and CSI link in the board's device tree |
 | `patches/0006` | written for TECHO5; GPL-2.0-only, as the file it changes | the video decoder's interrupt on only while its core is powered: a late one after the core powered down made its handler read unclocked registers and panic the kernel, now and then, at boot |
 | `patches/0007` | written for TECHO5; GPL-2.0-only, as the file it changes | the I2C bus times a transfer out by its own length: a first read the touchscreen missed held the boot up for 15 s |
+| `patches/0008` | written for TECHO5; GPL-2.0-only, as the files it changes | the touchscreen's first read, lost in some boots, is given up on after 0.2 s instead of 2 s (the View with the FT8201 only) |

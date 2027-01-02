@@ -1,7 +1,7 @@
 # Kernel for the Lenovo Smart Display 8 (SD-8501F, amber)
 
 The mainline kernel TECHO5 boots on the Smart Display 8 (Qualcomm APQ8053): the ThinkSmart View's
-kernel (`../../thinksmart/kernel`: msm8953-mainline `v7.1.3-r0`, its two drivers, its seven patches
+kernel (`../../thinksmart/kernel`: msm8953-mainline `v7.1.3-r0`, its two drivers, its eight patches
 and `thinksmart_defconfig`), with this board's two patches, the options in `amber.config` and its
 own device tree. `build.sh` builds it. `uname -r` says `7.1.3-techo5-amber`.
 
