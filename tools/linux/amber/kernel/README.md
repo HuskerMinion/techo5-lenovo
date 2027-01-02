@@ -2,7 +2,7 @@
 
 The mainline kernel TECHO5 boots on the Smart Display 8 (Qualcomm APQ8053): the ThinkSmart View's
 kernel (`../../thinksmart/kernel`: msm8953-mainline `v7.1.3-r0`, its two drivers, its seven patches
-and `thinksmart_defconfig`), with this board's two patches, the options in `amber.config` and its
+and `thinksmart_defconfig`), with this board's three patches, the options in `amber.config` and its
 own device tree. `build.sh` builds it. `uname -r` says `7.1.3-techo5-amber`.
 
 The two boards share the SoC, the PMICs and their regulators, the keys and the switches, the light
@@ -68,6 +68,7 @@ front camera of its patch 0005) and changes what Lenovo's own device tree for th
 | --- | --- |
 | `0001-ASoC-tas5805m-TAS5825M-of-the-Lenovo-Smart-Display-8` | `ti,tas5825m` in the TAS5805M driver: the same register table format, but the driver leaves the TAS5825M's DSP volume and its DEVICE_CTRL_2 as Lenovo's table sets them (TECHO5 scales in software), and configures it 200 ms after the stream starts |
 | `0002-iio-vcnl4000-VCNL4200-infrared-emitter-only-for-proximity` | the VCNL4200's proximity half, with its infrared emitter, powered only for a proximity reading or while its interrupt is on, not with every light reading. The ThinkSmart's tree leaves the sensor off because the driver keeps the emitter on at high power; with this patch it could be on there too (untested on a ThinkSmart) |
+| `0003-media-ov5693-flip-when-binned` | the OV5693's mirror and flip in its 2x2 binned mode. Binned, a frame with either on never reached the receiver at the size asked for, and the stream stood still. The window now takes in up to 16 more pixels each side, within the array, and the ISP's offset crops them, as Lenovo's own camera software does; the offset stays even, so the Bayer order stays BGGR. The sensor reads the room upside down, so the vertical flip alone gives the room as it is. The unbinned window is as it was |
 
 ## Configuration
 
