@@ -3,7 +3,7 @@
 #
 # build.sh: build the TECHO5 mainline kernel for the Lenovo Smart Display 8 (SD-8501F, amber,
 # APQ8053): the ThinkSmart View's kernel (../../thinksmart/kernel: msm8953-mainline v7.1.3-r0, its
-# drivers, patches and configuration) with this board's two patches, the options in amber.config
+# drivers, patches and configuration) with this board's three patches, the options in amber.config
 # and the board's device tree, src/apq8053-lenovo-sd-8501f.dts. Runs on Linux or in WSL. See README.md.
 #
 #   tools/linux/amber/kernel/build.sh
@@ -44,8 +44,9 @@ export CROSS_COMPILE_COMPAT=${CROSS_COMPILE_COMPAT:-arm-linux-gnueabihf-}
 export KBUILD_BUILD_USER=techo5 KBUILD_BUILD_HOST=amber-build
 # Fixed, so a build is reproducible, but it is what `uname -v` says: bump it whenever the kernel
 # changes (a patch, the config, the base tree, the ThinkSmart's part of it). 2026-12-25 12:00 was the
-# first built from here; 2026-12-30 12:00 the I2C bus's timeout (the ThinkSmart's patches/0007).
-export KBUILD_BUILD_TIMESTAMP="2026-12-30 12:00:00 UTC" KBUILD_BUILD_VERSION=1
+# first built from here; 2026-12-30 12:00 the I2C bus's timeout (the ThinkSmart's patches/0007);
+# 2027-01-02 18:00 the OV5693's flips when binned (patches/0003).
+export KBUILD_BUILD_TIMESTAMP="2027-01-02 18:00:00 UTC" KBUILD_BUILD_VERSION=1
 export LC_ALL=C TZ=UTC
 MAKE="make -s LOCALVERSION="
 

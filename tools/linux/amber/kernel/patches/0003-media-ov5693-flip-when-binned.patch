@@ -1,0 +1,104 @@
+media: i2c: ov5693: mirror and flip when binned, with some of the array to spare
+
+With 2x2 binning (1296x972 of the 2592x1944 active area) a frame with HFLIP or VFLIP on was never
+completed by the receiver: the sensor went on sending (the Lenovo Smart Display 8's ISPIF saw 30
+frames a second), but not at the size asked for, so no buffer came back and the stream stood still.
+Unbinned, the flips worked. Lenovo's own camera software for the Smart Display 8 reads the whole
+width of the array binned, with the ISP's offset cropping the output, and has the mirror on.
+
+Binned, the window now takes in up to 16 more pixels each side, within the array, and the ISP's
+offset takes them off again: on the Smart Display 8 the window is 0-2623 by 0-1955 and the offset 8
+by 2. The offset is kept even, in output pixels, so that the Bayer order stays BGGR with the flips
+on and off (an odd one turns it). With both flips on the frame is the one without them turned half
+a turn, at 30 frames a second. The unbinned window is as it was.
+
+--- a/drivers/media/i2c/ov5693.c	2027-01-02 03:33:20.605921529 +0100
++++ b/drivers/media/i2c/ov5693.c	2027-01-02 03:33:40.617949398 +0100
+@@ -549,44 +549,77 @@
+ 
+ /* System Control Functions */
+ 
++/*
++ * The sensor's window and the offset its ISP crops the output from, for one axis.
++ *
++ * Binned, the sensor mirrors and flips only with some of the array to spare around the
++ * output: with the window at the crop and the offset 0, a frame with HFLIP or VFLIP on is
++ * no longer the size it is asked for, and the receiver never completes one (the stream
++ * stops). So, binned, the window takes in up to OV5693_BIN_MARGIN more pixels each side,
++ * within the array, and the ISP's offset takes most of them off again, the way Lenovo's own
++ * camera software on the Smart Display 8 sets the sensor up. The offset is even, in output
++ * pixels, so that the Bayer order stays BGGR with the flips on or off: the output starts up
++ * to a pixel (binned) from where it would without the margin.
++ */
++#define OV5693_BIN_MARGIN	16
++
++static void ov5693_window(unsigned int start, unsigned int size, unsigned int native,
++			  bool binning, unsigned int *win_start,
++			  unsigned int *win_end, unsigned int *offset)
++{
++	unsigned int margin = 0, end;
++
++	if (binning)
++		margin = min(start, OV5693_BIN_MARGIN);
++	*win_start = start - margin;
++	/* Binned by two; an odd offset would turn the Bayer order. */
++	*offset = binning ? (margin / 2) & ~1U : 0;
++	end = start + size;
++	if (binning)
++		end = min(end + OV5693_BIN_MARGIN, native) - 1;
++	*win_end = end;
++}
++
+ static int ov5693_mode_configure(struct ov5693_device *ov5693)
+ {
+ 	const struct ov5693_mode *mode = &ov5693->mode;
++	unsigned int x0, x1, xoff, y0, y1, yoff;
+ 	int ret = 0;
+ 
++	ov5693_window(mode->crop.left, mode->crop.width, OV5693_NATIVE_WIDTH,
++		      mode->binning_x, &x0, &x1, &xoff);
++	ov5693_window(mode->crop.top, mode->crop.height, OV5693_NATIVE_HEIGHT,
++		      mode->binning_y, &y0, &y1, &yoff);
++
+ 	/* Crop Start X */
+-	cci_write(ov5693->regmap, OV5693_CROP_START_X_REG, mode->crop.left,
+-		  &ret);
++	cci_write(ov5693->regmap, OV5693_CROP_START_X_REG, x0, &ret);
+ 
+ 	/* Offset X */
+-	cci_write(ov5693->regmap, OV5693_OFFSET_START_X_REG, 0, &ret);
++	cci_write(ov5693->regmap, OV5693_OFFSET_START_X_REG, xoff, &ret);
+ 
+ 	/* Output Size X */
+ 	cci_write(ov5693->regmap, OV5693_OUTPUT_SIZE_X_REG, mode->format.width,
+ 		  &ret);
+ 
+ 	/* Crop End X */
+-	cci_write(ov5693->regmap, OV5693_CROP_END_X_REG,
+-		  mode->crop.left + mode->crop.width, &ret);
++	cci_write(ov5693->regmap, OV5693_CROP_END_X_REG, x1, &ret);
+ 
+ 	/* Horizontal Total Size */
+ 	cci_write(ov5693->regmap, OV5693_TIMING_HTS_REG, OV5693_FIXED_PPL,
+ 		  &ret);
+ 
+ 	/* Crop Start Y */
+-	cci_write(ov5693->regmap, OV5693_CROP_START_Y_REG, mode->crop.top,
+-		  &ret);
++	cci_write(ov5693->regmap, OV5693_CROP_START_Y_REG, y0, &ret);
+ 
+ 	/* Offset Y */
+-	cci_write(ov5693->regmap, OV5693_OFFSET_START_Y_REG, 0, &ret);
++	cci_write(ov5693->regmap, OV5693_OFFSET_START_Y_REG, yoff, &ret);
+ 
+ 	/* Output Size Y */
+ 	cci_write(ov5693->regmap, OV5693_OUTPUT_SIZE_Y_REG, mode->format.height,
+ 		  &ret);
+ 
+ 	/* Crop End Y */
+-	cci_write(ov5693->regmap, OV5693_CROP_END_Y_REG,
+-		  mode->crop.top + mode->crop.height, &ret);
++	cci_write(ov5693->regmap, OV5693_CROP_END_Y_REG, y1, &ret);
+ 
+ 	/* Subsample X increase */
+ 	cci_write(ov5693->regmap, OV5693_SUB_INC_X_REG,
